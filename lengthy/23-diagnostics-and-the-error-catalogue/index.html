@@ -98,13 +98,16 @@ u32 packed = (u32)c;    // error E0205: cast truncates composite layout</code></
 <section><h2 id="s23-5">E03xx, Constant Evaluation</h2></section>
 <p>The E03xx range catches mistakes the compiler can see because they happen during constant evaluation, whether in a comptime block or in a const initialiser. These are the errors that would be runtime crashes in a less careful language, moved to build time.</p>
 <p>E0304, dereferencing a raw pointer inside compile-time const evaluation, catches a comptime block attempting to read a hardware address:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">const val = @comptime {
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">const val = comptime {
     rawptr p = (rawptr)0xDEADBEEF;
     return *p;          // error E0304: cannot read an address at comptime
 };</code></pre></div>
 <p>The value at that address is not known until the program runs on a particular machine, so it cannot be part of a constant. The rule is that only deterministic memory values are permitted during const evaluation; an address that depends on the loader is not deterministic.</p>
 <p>E0305, division by zero in constant evaluation, fires when constant code divides by a literal zero, the compiler catches at build time what would be a crash at runtime:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">const ratio = 10 / 0;   // error E0305: division by zero in const evaluation</code></pre></div>
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub void main()
+{
+    const ratio = 10 / 0;   // error E0305: division by zero in const evaluation
+}</code></pre></div>
 <p>E0306, integer literal overflows declared type, fires when a literal fits no value of its declared type:</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">u8 x = 300;             // error E0306: 300 does not fit in u8</code></pre></div>
 <p>The type is eight bits, the value needs nine, and no truncation or wraparound is chosen for you; the literal is simply not a legal <code>u8</code>.</p>
@@ -203,10 +206,10 @@ else                    // warning E0704: this `else` binds to `if (b)`
 <section><h2 id="s23-13">E11xx, Compile-Time Execution</h2></section>
 <p>The E11xx range guards the comptime machinery of <a href="../07-generics-and-comptime/index.html">Chapter 7</a>, where code runs during the build.</p>
 <p>E1101, comptime leak of runtime-dependent address, catches a comptime block that reads or stores an address only known when the binary is loaded, a heap allocation or a thread-local, which cannot be a compile-time constant:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">const addr = @comptime { return (usize)&amp;globalHeap; };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">const addr = comptime { return (usize)&amp;globalHeap; };
 // error E1101: address is only known at load time</code></pre></div>
 <p>E1102, comptime mutation of immutable static memory, catches a comptime write to a global constant or a frozen read-only segment that a prior comptime pass established. E1103, comptime evaluation loop limit exceeded, is the tripwire: a comptime loop or recursion running without bound is cut off, with the macro call-stack depth shown, so an accidental infinite loop in a type generator is a diagnostic rather than a compiler hang:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">@comptime {
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">comptime {
     while (true) { }
     // error E1103: comptime evaluation exceeded its budget
     //   (loop/recursion depth limit); call stack: genVector -&gt; genVector ...
@@ -219,8 +222,8 @@ else                    // warning E0704: this `else` binds to `if (b)`
 extend Shape { f64 area() { ... } }
 // error E1201: `area` defined twice for `Shape` across extend blocks</code></pre></div>
 <p>E1202, trait method signature mismatch, catches an implementation whose method does not match the trait's declaration in parameters or return type, reporting both the trait's declaration and the implementation. E1203, missing required trait method, catches a type that claims a trait implementation but does not supply a required method:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">extend Circle : @shape { }
-// error E1203: `Circle` implements `@shape` but is missing `area()`</code></pre></div>
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">extend Circle : shape { }
+// error E1203: `Circle` implements `shape` but is missing `area()`</code></pre></div>
 <p>Together these three make a trait conformance trustworthy: a type that says it implements Shape either does, or does not compile. In a language with abstract types this is the "cannot instantiate abstract class" check, moved to the conformance site and stated plainly.</p>
 <section><h2 id="s23-15">E13xx, Drop and Bounds</h2></section>
 <p>The final range guards the interaction of ownership with traits and generics, and it is the most subtle family in the catalogue.</p>
@@ -231,12 +234,12 @@ s.drop();               // error E1301: cannot call drop() explicitly
 //   for manual cleanup use #[[no_drop]] and clear()/free()</code></pre></div>
 <p>Because drop is driven by scope termination, calling it explicitly invites a double free when the value's scope also ends. The compiler blocks the manual call and suggests the built-in clean-up function. This is the counterpart to the <code>no_drop</code> attributes: when you want manual cleanup, you use the attributes and a normal cleanup function; when you want automatic cleanup, you let the scope end the value's life. What you may not do is both.</p>
 <p>E1302, drop trait implemented on type with comptime bounds, catches a drop implementation on a type whose size or structure varies entirely with comptime conditions, where a fixed-layout destructor cannot be sound. E1303, linear field capture outlives drop execution, catches a field moved out of a struct before the struct's drop runs, which would let drop execute on partially uninitialised memory:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">struct Holder : @drop { Payload p; ... }
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">struct Holder : drop { Payload p; ... }
 Holder h = ...;
 Payload taken = h.p;    // moves p out
 // ... later, h goes out of scope and drop() runs on the moved-out field
 // error E1303: field `p` was moved out; drop cannot run on a partial value</code></pre></div>
-<p>E1304, a capability missing at a generic's instantiation, catches a generic function that uses an operation on its type parameter and is then instantiated with a type that does not supply it, for example, printing a <code>T</code> (which needs <code>@toStr</code>) and calling the function with a type that has no <code>@toStr</code>. Each of these four is a lifetime or capability mistake that a systems language must catch to be sound, and each is caught at compile time with a location and a sentence. They are the deepest part of the catalogue, and a reader who understands why each fires understands the language's ownership model.</p>
+<p>E1304, a capability missing at a generic's instantiation, catches a generic function that uses an operation on its type parameter and is then instantiated with a type that does not supply it, for example, printing a <code>T</code> (which needs <code>toStr</code>) and calling the function with a type that has no <code>toStr</code>. Each of these four is a lifetime or capability mistake that a systems language must catch to be sound, and each is caught at compile time with a location and a sentence. They are the deepest part of the catalogue, and a reader who understands why each fires understands the language's ownership model.</p>
 <section><h2 id="s23-16">A Worked Example: Reading a Diagnostic Trail</h2></section>
 <p>A single mistake often produces several diagnostics, and the skill of reading them in order is worth practising. Consider a function with a non-exhaustive switch inside a non-void function, with an unused variable above it:</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">str label(Shape s) {

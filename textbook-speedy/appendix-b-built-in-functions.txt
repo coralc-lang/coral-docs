@@ -12,7 +12,7 @@ Two different mechanisms get called "built-in," and it is worth separating them 
 
 The first is the built-in *function* or *intrinsic*: a call, written `@name(args)` (or, for two of them, a bare keyword), that the compiler recognises and compiles specially. `@sizeof`, `alignof`, `@typeof`, `@assert`, `@assertOut`, `@compileError`, and `@isFormatLiteral` are the whole of this group. They are parsed into two AST shapes. `@sizeof` and `alignof` become their own expression kinds (`ExprKind::Sizeof`, `ExprKind::Alignof`); `@typeof`, `@assert`, `@assertOut`, `@compileError`, and `@isFormatLiteral` become a generic built-in call node, `ExprKind::BuiltinCall`, carrying the name and the argument list.
 
-The second is the built-in *trait*: a capability the compiler wires in automatically, spelled with `@` in trait position, most importantly `@drop` and `@toStr`. A trait is not a call. You conform to it with an ordinary `extend` block, and the compiler invokes the method for you at the one moment it matters. The appendix covers both, but keeps them clearly apart, because their syntax and their failure modes are different.
+The second is the built-in *trait*: a capability the compiler wires in automatically, spelled with `@` in trait position, most importantly `drop` and `toStr`. A trait is not a call. You conform to it with an ordinary `extend` block, and the compiler invokes the method for you at the one moment it matters. The appendix covers both, but keeps them clearly apart, because their syntax and their failure modes are different.
 
 A closing distinction that prevents a whole family of confusion: built-ins are not attributes. Attributes are written `#[[name]]` and annotate a declaration or statement. Built-ins are written `@name(...)` (or a bare keyword) and are expressions or trait names. `#[[generate(...)]]` is an attribute, not a built-in, and `@generate` does not exist. When you see a `#`, it is an attribute; when you see a bare `@` in expression position, it is a built-in call; when you see `@` in trait position after a `:`, it is a built-in trait.
 
@@ -201,30 +201,30 @@ A direct measurement reads plainly:
 
     bool checked = @isFormatLiteral("value = {}");   // true
 
-B.9 The Built-in Traits: @drop and @toStr
+B.9 The Built-in Traits: drop and toStr
 
 These two are not calls. They are traits the compiler knows by name, spelled with `@` in trait position after the `:` of an `extend` block. You conform to them the ordinary way; the compiler supplies the invocation.
 
-`@drop` is the RAII trait. A type that conforms must provide `void drop()`, and the compiler inserts the call automatically when a value of that type goes out of scope, on every exit path, once, with no call site written:
+`drop` is the RAII trait. A type that conforms must provide `void drop()`, and the compiler inserts the call automatically when a value of that type goes out of scope, on every exit path, once, with no call site written:
 
     pub struct FileHandle {
         i32 fd;
     }
 
-    pub extend FileHandle : @drop {
+    pub extend FileHandle : drop {
         void drop() {
             close(self.fd);
         }
     }
 
-`@toStr` is the formatting trait. A type that conforms must provide `str toStr()`, and the printing machinery finds the implementation when it must render a value of that type:
+`toStr` is the formatting trait. A type that conforms must provide `str toStr()`, and the printing machinery finds the implementation when it must render a value of that type:
 
     pub struct Point {
         f64 x;
         f64 y;
     }
 
-    pub extend Point : @toStr {
+    pub extend Point : toStr {
         str toStr() {
             return "Point(" + formatFloat(self.x) + ", " + formatFloat(self.y) + ")";
         }
@@ -232,7 +232,7 @@ These two are not calls. They are traits the compiler knows by name, spelled wit
 
 With that conformance, `println("{}", point)` works, because the formatter's final prong, `any toStr`, matches any type implementing the trait. Neither `drop` nor `toStr` is declared anywhere in the library; both names are known to the compiler.
 
-The constraint that matters most: you never call a drop method by hand. Writing `f->drop()` (or `x.drop()`) is refused with error E1301, "explicit call to drop is not allowed; drop runs automatically at scope exit", because the value's scope will end and the automatic drop will run too, so a manual call invites a double free. Let the scope do it, or opt the value out of RAII with `#[[no_drop]]` and give it a normal cleanup method. And note that `@drop` and `@toStr` are trait names, not functions: `@drop(x)` is not a callable intrinsic.
+The constraint that matters most: you never call a drop method by hand. Writing `f->drop()` (or `x.drop()`) is refused with error E1301, "explicit call to drop is not allowed; drop runs automatically at scope exit", because the value's scope will end and the automatic drop will run too, so a manual call invites a double free. Let the scope do it, or opt the value out of RAII with `#[[no_drop]]` and give it a normal cleanup method. And note that `drop` and `toStr` are trait names, not functions: `drop(x)` is not a callable intrinsic.
 
 B.10 Names That Look Built-in but Are Not
 
@@ -244,11 +244,11 @@ A reference that overstates its list is worse than one that admits its edges, so
 
 The `flag(NAME) { key => { value }, else => { value } }` form picks an arm by comparing `NAME` against the build-time flag table (the `--flag arch=...` / `--flag platform=...` values). Internally the compiler carries a `targetArch` field and matches the flag named `arch`, which is where the `@arch` spelling in a parser comment comes from, the concept exists, the callable built-in does not. When you need per-platform code, reach for the `flag` form, or for the `#[[cfg(target_os = linux)]]` attribute, which is an attribute and not a built-in either.
 
-`@name` is not a built-in. The only hit for it in the compiler is a comment that describes how built-in traits are spelled: "a trait after `:` is either a user name or `@name` for a builtin (`@drop`, `@toStr`)." In that sentence `@name` is a placeholder meaning "the name of a built-in trait," not a built-in called `@name`. There is no `@name` function.
+`@name` is not a built-in. The only hit for it in the compiler is a comment that describes how built-in traits are spelled: "a trait after `:` is either a user name or `@name` for a builtin (`drop`, `toStr`)." In that sentence `@name` is a placeholder meaning "the name of a built-in trait," not a built-in called `@name`. There is no `@name` function.
 
 `@generate` is not a built-in. The derive-style generator is the attribute `#[[generate(Drop, Eq)]]`, and it is planned rather than implemented. Attributes live behind `#[[ ... ]]`, not `@(...)`.
 
-Finally, the whole `@drop`, `@toStr`, `@compileError`, `@assertOut` family that library code writes, and the `toStr` conformance machinery, are compiler-known names, not standard-library declarations. You will not find them in any `.crl` file, because they are the language, not the library.
+Finally, the whole `drop`, `toStr`, `@compileError`, `@assertOut` family that library code writes, and the `toStr` conformance machinery, are compiler-known names, not standard-library declarations. You will not find them in any `.crl` file, because they are the language, not the library.
 
 B.11 Comparison Table
 
@@ -260,8 +260,8 @@ B.11 Comparison Table
     @assertOut(cond[, "msg"])    intrinsic runtime      none      optional message; bare assertOut does not parse
     @compileError("msg")         intrinsic compile time never     hard build error; reachable arm only
     @isFormatLiteral(x)          intrinsic compile time bool      true only for a string literal
-    @drop                        trait     scope exit   none      void drop(); never call it by hand (E1301)
-    @toStr                       trait     print site   str       str toStr(); auto-wired by the formatter
+    drop                        trait     scope exit   none      void drop(); never call it by hand (E1301)
+    toStr                       trait     print site   str       str toStr(); auto-wired by the formatter
 
 B.12 Common Mistakes
 
@@ -277,7 +277,7 @@ B.12 Common Mistakes
 
 6. `f->drop()` or `x.drop()`. Error E1301. Drop is driven by scope termination; a manual call risks a double free. Let the scope do it, or opt out with `#[[no_drop]]`.
 
-7. Treating `@drop` or `@toStr` as callable functions, as in `@drop(x)`. They are traits. You conform with `extend T : @drop { void drop() { ... } }`, and the compiler calls the method.
+7. Treating `drop` or `toStr` as callable functions, as in `drop(x)`. They are traits. You conform with `extend T : drop { void drop() { ... } }`, and the compiler calls the method.
 
 8. `@assert(cond, "msg")`. `@assert` takes exactly one argument. If you want a message, use `@assertOut(cond, "msg")`.
 
@@ -303,7 +303,7 @@ B.13 Exercises
 
 5. Contract versus input. You are writing `average(const i32 data[])`. Choose `@assert`, `@assertOut`, `@compileError`, or a `Result` return for each of: an empty slice from the user, an empty slice the caller contract forbids, and a zero-length fixed array known at compile time. Justify each.
 
-6. RAII. Give one type that should conform to `@drop` and one that should not, with a sentence each. For the one that should, write the conformance; then write the call you are *not* allowed to make on a value of that type, and name the error it would produce.
+6. RAII. Give one type that should conform to `drop` and one that should not, with a sentence each. For the one that should, write the conformance; then write the call you are *not* allowed to make on a value of that type, and name the error it would produce.
 
 7. Printing. Explain, in your own words, what `@isFormatLiteral(fmt)` buys the `println` implementation when it is true, and what is given up when it is false.
 

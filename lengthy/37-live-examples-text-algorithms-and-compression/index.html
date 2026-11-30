@@ -33,16 +33,16 @@
 <p>There is a shared vocabulary of cost that makes the rest of the chapter easy to read. A single left-to-right pass is O(n). Sorting something is O(n log n). A dynamic-programming table over one string and another is O(m × n). Building all rotations and comparing them is O(n^2) or worse, which is why the real Burrows–Wheeler code sorts suffixes instead; this chapter builds the honest O(n^2) version first because you can see what it does, and names the fast one as the variation. The heap in the Huffman section is the same <code>PriorityQueue</code> from <a href="../31-live-examples-graphs/index.html">Chapter 31</a>; the arrays are the same <code>Vec</code> from <a href="../16-collections-and-the-standard-library/index.html">Chapter 16</a>. Nothing here needs a new container.</p>
 <p>A word on the alphabet. Every program in this chapter treats text as bytes, <code>str.at(i)</code> returning a <code>u8</code>, and the algorithm is correct for ASCII. For real Unicode the same algorithms run over codepoints instead of bytes, and <a href="../17-text-unicode-formatting-and-parsing/index.html">Chapter 17</a> shows how to iterate them with <code>nextCodepoint</code>; the byte version is used here because it keeps the loops honest and the indexes simple. The compression algorithms work on arbitrary bytes in any case, so a byte model is not a restriction for them, only for the matching ones.</p>
 <p class="step-label">A note on the imports</p>
-<p>The programs use <code>import(lib) std::vec { Vec };</code> for the growable arrays and <code>import(lib) std::text::string { String };</code> for owned, mutable output buffers, with <code>import(lib) std::io::ios { println };</code> for printing. The Huffman coder additionally uses <code>import(lib) std::collections::priorityqueue { PriorityQueue };</code>. Each code block repeats the imports it needs so it can be read on its own. A <code>str</code> is a borrowed, read-only view; a <code>String</code> is owned and mutable, and the chapter uses an out-parameter <code>String*</code> when a function must append to a caller's buffer.</p>
+<p>The programs use <code>import std::vec { Vec };</code> for the growable arrays and <code>import std::string { String };</code> for owned, mutable output buffers, with <code>import std::ios { println };</code> for printing. The Huffman coder additionally uses <code>import std::priorityqueue { PriorityQueue };</code>. Each code block repeats the imports it needs so it can be read on its own. A <code>str</code> is a borrowed, read-only view; a <code>String</code> is owned and mutable, and the chapter uses an out-parameter <code>String*</code> when a function must append to a caller's buffer.</p>
 <section><h2 id="s37-1">Run-Length Encoding</h2></section>
 <p class="step-label">The problem</p>
 <p>Encode a byte string so that runs of the same byte become compact, and decode it back losslessly.</p>
 <p class="step-label">The idea</p>
 <p>Walk the input and, at each position, measure how many times the current byte repeats before it changes. Emit that count and the byte, then jump past the run. The decoder reads a count and a byte and writes the byte that many times. This is the oldest compression scheme there is, and it is the first half of the image formats PNG uses. It wins big on data with long runs and loses on data with none, because a run of length one still costs two bytes instead of one.</p>
 <p>The implementation.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::vec { Vec };
-import(lib) std::text::string { String };
-import(lib) std::io::ios { println };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::vec { Vec };
+import std::string { String };
+import std::ios { println };
 
 Vec&lt;u8&gt; rleEncode(str input) {
     // output is a flat stream of (count, byte) records
@@ -103,10 +103,10 @@ void main() {
 <p class="step-label">The idea</p>
 <p>Build a binary tree bottom-up. Start with one leaf per distinct symbol, weighted by its frequency, in a min-heap keyed by weight. Repeatedly remove the two lightest nodes and join them under a new internal node whose weight is their sum, then put the new node back. When one node remains it is the root, and the path from the root to a leaf, a zero for a left turn, a one for a right turn, is that symbol's code. The join rule is what makes the average code length minimal, and it is why a heap, not a sort, is the right tool.</p>
 <p>The implementation.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::vec { Vec };
-import(lib) std::text::string { String };
-import(lib) std::io::ios { println };
-import(lib) std::collections::priorityqueue { PriorityQueue };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::vec { Vec };
+import std::string { String };
+import std::ios { println };
+import std::priorityqueue { PriorityQueue };
 
 struct HNode {
     u32 freq;
@@ -260,9 +260,9 @@ void main() {
 <p class="step-label">The idea</p>
 <p>Keep a window of the last <code>w</code> bytes of input. At the current position, find the longest match in the window and emit a reference to it plus the literal that broke the match. If there is no match, emit an empty reference (offset zero, length zero) and the literal alone. The window slides forward as you consume input. LZ77 is the engine inside DEFLATE, gzip, and zlib; combine it with Huffman coding of the tokens and you have the format that compressed the web.</p>
 <p>The implementation.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::vec { Vec };
-import(lib) std::text::string { String };
-import(lib) std::io::ios { println };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::vec { Vec };
+import std::string { String };
+import std::ios { println };
 
 struct LzToken {
     usize offset;
@@ -345,9 +345,9 @@ void main() {
 <p class="step-label">The idea</p>
 <p>Both sides start with the 256 single-byte entries, codes 0 through 255, and the next free code is 256. The encoder keeps a current string, initially the first byte. For each following byte, if the concatenation is already in the dictionary, extend the current string; otherwise emit the current string's code, add the concatenation as a new code, and restart the current string at the new byte. At the end, emit the last code. The decoder reconstructs entries on the fly, and because it creates each new entry from the previous one, it stays in lock-step with the encoder. LZW is what <code>compress</code> and GIF use.</p>
 <p>The implementation.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::vec { Vec };
-import(lib) std::text::string { String };
-import(lib) std::io::ios { println };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::vec { Vec };
+import std::string { String };
+import std::ios { println };
 
 Vec&lt;i32&gt; lzwEncode(str input) {
     Vec&lt;i32&gt; out = Vec&lt;i32&gt;::new();
@@ -474,9 +474,9 @@ void main() {
 <p class="step-label">The idea</p>
 <p>Fill a table where <code>dp[i][j]</code> is the distance between the first <code>i</code> characters of <code>a</code> and the first <code>j</code> characters of <code>b</code>. The first row and column are just the index, because turning "abc" into "" costs three deletions. Each interior cell is the cheapest of three moves: delete a character (from the cell above, plus one), insert one (from the cell to the left, plus one), or substitute (from the diagonal, plus zero if the two characters match, one otherwise). The answer is the bottom-right cell, and the alignment is recovered by walking backward from it, retracing which move produced each value.</p>
 <p>The implementation.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::vec { Vec };
-import(lib) std::text::string { String };
-import(lib) std::io::ios { println };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::vec { Vec };
+import std::string { String };
+import std::ios { println };
 
 i32 editDistance(str a, str b, Vec&lt;i32&gt;* table) {
     usize m = a.len;
@@ -583,8 +583,8 @@ void main() {
 <p class="step-label">The idea</p>
 <p>Before searching, precompute for the pattern a failure function: for each position, the length of the longest proper prefix of the pattern that is also a suffix of the pattern up to that position. When a mismatch occurs, the failure function says how far to fall back in the pattern without moving the text pointer back at all. Every text character is inspected exactly once, so the search is O(n + m) instead of O(n × m).</p>
 <p>The implementation.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::vec { Vec };
-import(lib) std::io::ios { println };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::vec { Vec };
+import std::ios { println };
 
 Vec&lt;usize&gt; buildFailure(str pat) {
     usize m = pat.len;
@@ -646,9 +646,9 @@ void main() {
 <p class="step-label">The idea</p>
 <p>Write down every rotation of the string, sort them lexicographically, and take the last column. The last column tends to have long runs because equal characters end up adjacent. To reverse it you also need the row index of the original string; the inverse uses the last-to-first mapping, which is a stable count of each character's occurrences. No information is lost and no marker character is needed.</p>
 <p>The implementation.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::vec { Vec };
-import(lib) std::text::string { String };
-import(lib) std::io::ios { println };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::vec { Vec };
+import std::string { String };
+import std::ios { println };
 
 bool rotationLess(str s, usize i, usize j) {
     usize n = s.len;
@@ -765,8 +765,8 @@ void main() {
 <p class="step-label">The idea</p>
 <p>Sort every suffix of the text and store the start indices in an array. A pattern occurs in the text exactly when it is a prefix of some suffix, and because the suffixes are sorted, all suffixes beginning with the pattern form a contiguous block. Binary search over the suffix array finds that block in O(log n) comparisons, each of which costs at most the pattern length. Build once, query many times.</p>
 <p>The implementation.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::vec { Vec };
-import(lib) std::io::ios { println };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::vec { Vec };
+import std::ios { println };
 
 bool suffixLess(str text, usize i, usize j) {
     usize n = text.len;
@@ -859,8 +859,8 @@ void main() {
 <p class="step-label">The idea</p>
 <p>For each alphabetic character of the message, shift it by the corresponding key letter's position in the alphabet. Advance the key position only on letters, so spaces and punctuation pass through unchanged and do not consume key. Decryption is the same loop with the shift subtracted instead of added, and both directions reduce the letter to a 0-through-25 index, operate there, and add the case's base back.</p>
 <p>The implementation.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::text::string { String };
-import(lib) std::io::ios { println };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::string { String };
+import std::ios { println };
 
 String vigenere(str text, str key, bool encrypt) {
     String out = String::new();

@@ -54,7 +54,7 @@ The ampersand takes a value's address; the asterisk follows a pointer to the val
     }
 
     pub extend Rectangle {
-        f64 area() const { return self.width * self.height; }
+        f64 area() { return self.width * self.height; }
     }
 
     Rectangle r = Rectangle { .width = 5.0, .height = 3.0 };
@@ -275,7 +275,7 @@ A `SmartPtr<T>` is initialized with a value, which it allocates and copies into 
 
 A unique owner is the simplest ownership shape: one thing owns the memory, the memory dies with the owner, and there is never a question of who frees it. The ownership is the meaning of the type, not a convention to remember.
 
-A unique pointer is like owning a pet: exactly one owner, so there is no argument about who frees it. Because `SmartPtr<T>` conforms to `@drop`, a local releases itself at scope exit unless disposed earlier, and `dispose` cancels the pending drop, so the block is freed exactly once.
+A unique pointer is like owning a pet: exactly one owner, so there is no argument about who frees it. Because `SmartPtr<T>` conforms to `drop`, a local releases itself at scope exit unless disposed earlier, and `dispose` cancels the pending drop, so the block is freed exactly once.
 
 11.16 The Shared Pointer
 
@@ -480,7 +480,7 @@ A buffer overflow writes past the end of a block, through an index past the arra
 
 A use-after-free uses a block after it was released, when the memory may belong to someone else. The defence is the ownership shape: the smart pointer makes release the pointer's own act, the arena and scope make a batch's death one chosen moment, and `defer` pairs every acquisition with its release in visible order.
 
-A double-free releases the same block twice, corrupting allocator bookkeeping. The defence is the ownership shape plus the compiler: the unique owner is released once, the shared pointer's count makes once per holder the type's arithmetic, and a `@drop` type is released once at scope exit. A move leaves the source with no pending release.
+A double-free releases the same block twice, corrupting allocator bookkeeping. The defence is the ownership shape plus the compiler: the unique owner is released once, the shared pointer's count makes once per holder the type's arithmetic, and a `drop` type is released once at scope exit. A move leaves the source with no pending release.
 
 A data race is two threads touching the same memory at once, at least one writing, without synchronization, so the value becomes a mixture of writes. The defence is the mutex and the locked value, written on every access.
 
@@ -559,11 +559,11 @@ The batch is an arena, the long-lived records are a scope, and the file is a `de
 
 11.30 The Drop Trait: The Compiler-Provided Release
 
-`defer` binds a release to a block by writing it; `@drop` binds a release to a type, and the compiler emits it when a value goes out of scope, automatically, exactly once, on every exit path. This is RAII made compiler-provided: the destructor is a trait conformance, visible and guaranteed.
+`defer` binds a release to a block by writing it; `drop` binds a release to a type, and the compiler emits it when a value goes out of scope, automatically, exactly once, on every exit path. This is RAII made compiler-provided: the destructor is a trait conformance, visible and guaranteed.
 
 The trait is compiler-provided, so any type in any program may conform. The conformance is an ordinary extend block naming the trait with a colon:
 
-    pub extend<T> SmartPtr<T> : @drop {
+    pub extend<T> SmartPtr<T> : drop {
         void drop() {
             self.dispose();
         }
@@ -571,7 +571,7 @@ The trait is compiler-provided, so any type in any program may conform. The conf
 
 The compiler finds every local whose type conforms and emits the type's drop at the end of the scope where it dies. Drops run innermost-scope-first and in reverse declaration order, exactly like `defer`. Never call `drop()` by hand on the normal path; E1301 forbids it because the scope will also call it.
 
-`defer` is the explicit pair, written by hand, and `@drop` is the type-level pair: the release is part of the type and every value carries it on scope exit. The two compose. A one-off resource gets `defer`; a type that owns its release gets the conformance once and inherits it everywhere.
+`defer` is the explicit pair, written by hand, and `drop` is the type-level pair: the release is part of the type and every value carries it on scope exit. The two compose. A one-off resource gets `defer`; a type that owns its release gets the conformance once and inherits it everywhere.
 
 Most standard library modules free by hand and carry `#[[no_drop_all]]`, deliberately. The trait is implemented and supported, and `SmartPtr<T>` and `SharedPtr<T>` are examples, but most files free explicitly to keep compile times down because every program compiles the library.
 
@@ -579,7 +579,7 @@ Most standard library modules free by hand and carry `#[[no_drop_all]]`, deliber
 
 Memory management is the program's business, and this chapter is the toolbox. The language refuses to take the decision away because it is the source of control: determinism, predictability, and the ability to say exactly when memory is used and returned. The price is attention, and the language makes that attention productive.
 
-`defer` makes release visible and guaranteed. The smart pointers make ownership a property of the type. `@drop` makes release automatic for conforming types. The allocators make policy fit lifetimes. Checked containers catch boundary violations. `comptime` checks assumptions at build time. The tooling verifies the result.
+`defer` makes release visible and guaranteed. The smart pointers make ownership a property of the type. `drop` makes release automatic for conforming types. The allocators make policy fit lifetimes. Checked containers catch boundary violations. `comptime` checks assumptions at build time. The tooling verifies the result.
 
 The result is a memory model the program can reason about: allocation is explicit, release is paired, ownership is unique or shared, and the allocator fits the lifetimes. The garbage collector is absent, so there is no scan, pause, hidden cost, or moment when memory acts without the program.
 
@@ -611,7 +611,7 @@ Choose an allocator by matching the lifetime: fixed buffer for a hard bound, are
 
 `SmartPtr<T>` is the unique owner; `dispose` frees the value. `SharedPtr<T>` is the counted owner; the last disposal frees the value and the count.
 
-`@drop` is the compiler-provided release: a conforming type has its drop emitted once at the end of every scope where a value dies. The library supports it while most modules free by hand under `#[[no_drop_all]]` to keep compile times down.
+`drop` is the compiler-provided release: a conforming type has its drop emitted once at the end of every scope where a value dies. The library supports it while most modules free by hand under `#[[no_drop_all]]` to keep compile times down.
 
 There is no weak reference type: the weak idea is a raw pointer that does not touch the count, and cycles are broken by structure, direction, or the arena.
 
@@ -657,7 +657,7 @@ Coral's memory is the program's, accounted for, and the accounting is the contro
 
 8. Threads. Write a `SharedCounter` and ten worker threads that each increment it a thousand times. Run it with and without the lock, and explain the difference in the final count. Then replace the mutex and `u64` with a single `AtomicU64` and say what changed.
 
-9. Drop. Write a type that owns a heap buffer, give it a `dispose` method and a `@drop` conformance that calls it, and use it as a local. Explain why you must not call `drop()` yourself, and what E1301 reports if you do. Then add `#[[no_drop_all]]` and say what you must now write.
+9. Drop. Write a type that owns a heap buffer, give it a `dispose` method and a `drop` conformance that calls it, and use it as a local. Explain why you must not call `drop()` yourself, and what E1301 reports if you do. Then add `#[[no_drop_all]]` and say what you must now write.
 
 10. Tooling. Run the arena-backed loader under Valgrind with the leak check on, once with the `reset` and once with an early return that skips it. Compare the reports and explain how "definitely lost" points at the missing release. Then describe what AddressSanitizer would report for a buffer overflow.
 

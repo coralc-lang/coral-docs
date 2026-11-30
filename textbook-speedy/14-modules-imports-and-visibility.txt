@@ -62,17 +62,17 @@ The builder resolves `lexer::table` against the module map it generated from eve
 
 The third form imports from a library surface, marked with the `(lib)` qualifier:
 
-    import(lib) std::text::string { String };
-    import(lib) std::collections::vec { Vec };
-    import(lib) std::io::ios { print, println, eprintln };
-    import(lib) std::option { Option };
-    import(lib) std::result { Result };
+    import std::string { String };
+    import std::vec { Vec };
+    import std::ios { print, println, eprintln };
+    import std::option { Option };
+    import std::result { Result };
 
 This is the everyday form for reaching the standard library. `std` is the library root; the path after it names the module; the braces name the symbols. The `(lib)` qualifier is the signal that the name after it is a root provided by the environment, the standard library, the core library, a platform library, rather than a module of your own project. When you see `(lib)`, read it as "this name lives in the installed library, not in our source tree."
 
 When you want a module's whole surface rather than specific symbols, drop the braces:
 
-    import(lib) std;
+    import std;
 
 That line brings `std` itself into scope. It is the blunt instrument: use it when you genuinely want everything, and prefer the brace forms when you want a few names, because a brace list is a record of what this file actually uses.
 
@@ -88,7 +88,7 @@ The `as` in an import changes the name in your file only. It does not change the
 
 Every form accepts a grouped, nested right-hand side, so a file can state several imports in one place without repeating the prefix:
 
-    import(lib) std {
+    import std {
         io::{ print, println, eprintln },
         text::string::{ String },
         collections::vec::{ Vec },
@@ -99,7 +99,7 @@ Every form accepts a grouped, nested right-hand side, so a file can state severa
         ident::{ scanIdent, isIdentStart },
     };
 
-    import(lib) std::text {
+    import std::text {
         string::{ String },
         strutil::{ split },
     };
@@ -148,23 +148,23 @@ For a nominal type that must not be confused with its representation under any c
 
 Imported symbols are used by their bare names. When you want to be explicit, or when a name would be ambiguous, you qualify with the module:
 
-    import(lib) std::text::string { String };
-    import(lib) std::collections::vec { Vec };
-    import(lib) std::option { Option };
+    import std::string { String };
+    import std::vec { Vec };
+    import std::option { Option };
 
     String greeting = String::from("hello");
     Vec<i32> nums = Vec<i32>::new();
     Option<i32> maybe = Option<i32>::Some { .value = 42 };
 
-The type name is bound by the import; `::` is how you reach an associated item (a static method such as `new`, a variant case such as `Some`, a constant). This is the same `::` that qualifies enum cases and variant cases in Chapter13, generalised to module members. A module's exported name is the last segment, so `std::text::string` exports `String`, `std::collections::vec` exports `Vec`, and so on. The standard library is organised in nested folders precisely so that a module name is short and a symbol name is unique within it; you write `vec::Vec` or just `Vec` after importing it, never the full folder path.
+The type name is bound by the import; `::` is how you reach an associated item (a static method such as `new`, a variant case such as `Some`, a constant). This is the same `::` that qualifies enum cases and variant cases in Chapter13, generalised to module members. A module's exported name is the last segment, so `std::string` exports `String`, `std::vec` exports `Vec`, and so on. The standard library is organised in nested folders precisely so that a module name is short and a symbol name is unique within it; you write `vec::Vec` or just `Vec` after importing it, never the full folder path.
 
 Notice what is happening on each `::`. In `String::from("hello")`, the `String` is a type and `from` is a static method on it, a function that belongs to the type but does not need an instance. In `Option<i32>::Some { .value = 42 }`, the `Some` is a variant case of `Option`, and `::` is how you say "this case, of this type." In both cases `::` means "a member of what is on the left." The same operator reaches into modules, types, and variants, which is why the language has one `::` instead of three special syntaxes. Once you internalise "left side is the container, right side is the thing inside it," every use of `::` in Coral reads the same way.
 
 Here is a small example that puts qualification to work in a realistic function:
 
-    import(lib) std::collections::vec { Vec };
-    import(lib) std::text::string { String };
-    import(lib) std::option { Option };
+    import std::vec { Vec };
+    import std::string { String };
+    import std::option { Option };
 
     Option<String> firstWord(const String words[]) {
         if (words.count() == 0) return Option<String>::None;
@@ -175,14 +175,14 @@ Every type in the signature is a bare name, because the imports brought them int
 
 A tiny example shows the pattern in the smallest possible form:
 
-    import(lib) std::collections::vec { Vec };
-    import(lib) std::io::ios { println };
+    import std::vec { Vec };
+    import std::ios { println };
 
     Vec<u64> counts = Vec<u64>::new();
     counts.push(3);
     println("{} item", counts.count());
 
-`Vec` is a bare name because the import brought it in; `Vec<u64>::new()` stays qualified because `new` is a member of the type. Read every colon as "belongs to": `std::collections::vec` is the vec module inside collections inside std, and `Vec::new` is new inside Vec.
+`Vec` is a bare name because the import brought it in; `Vec<u64>::new()` stays qualified because `new` is a member of the type. Read every colon as "belongs to": `std::vec` is the vec module inside collections inside std, and `Vec::new` is new inside Vec.
 
 When two imports bring in the same name, the compiler rejects the collision rather than silently picking one. That is another small stand against surprise. If you genuinely need both, say two different `Config` types from two modules, you use an alias:
 
@@ -196,8 +196,8 @@ Now your file has `ServerConfig` and `ClientConfig`, and a reader can tell at ev
 A module may re-export another module under a new name. `pub mod NAME = import TARGET;` is not a submodule declaration; it is a re-export, a one-line forwarding statement:
 
     // src/lib.crl, the program's own surface
-    pub mod text   = import(lib) std::text;
-    pub mod bits   = import(lib) std::collections::bitset;
+    pub mod text   = import std::text;
+    pub mod bits   = import std::bitset;
     pub mod shapes = import shapes;
 
 The first two lines re-expose standard-library modules under the program's own surface; the third exposes a local module. Re-exports are how a library presents a curated view: a program can decline to re-export a `std` module it does not want to be part of its own API, and it can rename a module whose name is too generic for its domain. Because a re-export is a single line, the module table stays small and a reader can see the whole public surface at a glance.
@@ -241,8 +241,8 @@ The standard library is reached through two roots. `std` is the portable surface
 
 Platform parity is a first-class rule of the standard library: every public API that exists for one platform has a direct equivalent on the other, with the same name, the same parameters, and the same return type including its error type. Internals differ, a Linux build issues one syscall and a Windows build issues another, but a program written against `std` compiles on both. A user's import does not change when the target changes:
 
-    import(lib) std::io::fs { File, open, read, write };
-    import(lib) std::concurrent::thread { threadCreate, threadJoin };
+    import std::fs { File, open, read, write };
+    import std::thread { threadCreate, threadJoin };
 
 The same source builds on x86_64 Linux and x86_64 Windows because the module names are the contract. This is why the standard library organises by capability (`io`, `collections`, `text`, `concurrent`, `crypto`) rather than by platform: the platform lives behind the surface. The whole point of the parity rule is that you write your program once, against capability names, and the platform is somebody else's problem.
 
@@ -252,9 +252,9 @@ The order is "most specific wins," which is the same principle as local variable
 
 A common beginner mistake is to give a project module the same name as a library module the project also uses. Because the most specific definition wins, the local one may be chosen where you expected the library's, and the compiler's complaint will point at a name that looks correct. When a name resolves somewhere surprising, first check whether two modules are sharing it.
 
-Here is a small illustration of how the roots divide. If you need `println`, you reach it through `std::io::ios`. If you need the integer limits, you reach them through `core::limits`. If you need to call `mmap`, you reach it through a platform binding, because `mmap` is not portable and pretending otherwise would be a lie. The three roots are the three honest answers to "is this portable, language-fundamental, or tied to my machine?"
+Here is a small illustration of how the roots divide. If you need `println`, you reach it through `std::ios`. If you need the integer limits, you reach them through `core::limits`. If you need to call `mmap`, you reach it through a platform binding, because `mmap` is not portable and pretending otherwise would be a lie. The three roots are the three honest answers to "is this portable, language-fundamental, or tied to my machine?"
 
-Not every name needs an import. A fixed set of names is merged into every translation unit by the compiler prelude, so these are already in scope with no import: `Vec`, `String`, the fixed-size array `Arr`, the methods on `str`, `Option` and `Result`, and the console names from `std::io::ios` (`print`, `println`, `eprint`, `eprintln`, `vaprint`, `flush`, the manipulator constructors `_spaces`, `_repeat`, `_hex`, `_bin`, `_fixed`, the parsers `parseI64`, `parseU64`, `parseF64`, and the readers `readChar`, `readLine`, `read`, `readVal`). Everything else must be imported.
+Not every name needs an import. A fixed set of names is merged into every translation unit by the compiler prelude, so these are already in scope with no import: `Vec`, `String`, the fixed-size array `Arr`, the methods on `str`, `Option` and `Result`, and the console names from `std::ios` (`print`, `println`, `eprint`, `eprintln`, `vaprint`, `flush`, the manipulator constructors `_spaces`, `_repeat`, `_hex`, `_bin`, `_fixed`, the parsers `parseI64`, `parseU64`, `parseF64`, and the readers `readChar`, `readLine`, `read`, `readVal`). Everything else must be imported.
 
 Why this matters: knowing which root a name lives under tells you how far it will travel. A `std` import works on every platform the library supports; a `core` import is part of the language's own floor; a `platform` import is a conscious bet on one machine. When you review a dependency, the root is the first clue about whether the code is portable.
 
@@ -290,7 +290,7 @@ The logger file imports the sibling and uses it:
 
     // src/log/logger.crl
     import level { Level, levelName };
-    import(lib) std::io::ios { println };
+    import std::ios { println };
 
     pub struct Logger {
         Level minLevel;
@@ -318,7 +318,7 @@ Outside the module, code writes:
     var logger = Logger { .minLevel = Level::Info, .name = "server" };
     log(&logger, Level::Warn, "disk almost full");
 
-Notice what a caller can and cannot see. It can see `Logger` and `log` because `logger.crl` marked them `pub` and `lib.crl` re-exported them. It can see `Level` because `level.crl` marked it `pub`. It cannot see `levelTag`, because that function is not `pub`. It cannot reach into `Logger`'s representation, only the fields the type exposes, and here both fields happen to be public, but a private field would be equally invisible. Each file's imports name exactly what it uses, so the dependency graph is readable line by line: `logger` depends on `level` and on `std::io::ios`, and nothing else.
+Notice what a caller can and cannot see. It can see `Logger` and `log` because `logger.crl` marked them `pub` and `lib.crl` re-exported them. It can see `Level` because `level.crl` marked it `pub`. It cannot see `levelTag`, because that function is not `pub`. It cannot reach into `Logger`'s representation, only the fields the type exposes, and here both fields happen to be public, but a private field would be equally invisible. Each file's imports name exactly what it uses, so the dependency graph is readable line by line: `logger` depends on `level` and on `std::ios`, and nothing else.
 
 Let us push the example one step further, because the interesting part of a module system is what happens when it grows. Suppose a second caller wants to write log lines to a queue instead of to the console. Add a sibling:
 
@@ -363,7 +363,7 @@ What makes this example worth re-reading is that every rule in the chapter is vi
 
 7. Cycles. Two modules refer to each other's types. Explain why this compiles, and give one case where it would not.
 
-8. Imports. Write, in one grouped `import` statement, the imports for a file that needs `String` from `std::text::string`, `split` from `std::text::strutil`, `Vec` from `std::collections::vec`, and `println` from `std::io::ios`. Then rewrite the same imports as four separate lines and say which you would rather review.
+8. Imports. Write, in one grouped `import` statement, the imports for a file that needs `String` from `std::string`, `split` from `std::strutil`, `Vec` from `std::vec`, and `println` from `std::ios`. Then rewrite the same imports as four separate lines and say which you would rather review.
 
 9. Aliases. Two modules both export a type named `Config` and a type named `Client`. Show how a file uses both without a name collision, and explain why the compiler refuses to let the collision resolve silently.
 

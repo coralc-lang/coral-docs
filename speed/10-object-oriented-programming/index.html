@@ -36,7 +36,7 @@
 <section><h2 id="s10-1">The Question of Objects</h2></section>
 <p>Object orientation serves a recurring shape: values that belong together plus the operations on them. A point has x and y; a vector has a buffer and a length; a file has a handle. Keeping them together saves the reader from carrying two pieces of knowledge.</p>
 <p>Object orientation makes the type the unit that holds both, and Coral keeps that productive idea. What Coral declines is the set of relationships class languages add on top: inheritance, overriding, and access control.</p>
-<p>The map: class becomes struct, instance becomes a value, constructor becomes a static factory, destructor becomes the scope plus <code>@drop</code>, inheritance becomes composition, the interface becomes the trait, virtual dispatch becomes <code>any Trait</code> or a function pointer, and encapsulation becomes the type plus <code>pub</code>.</p>
+<p>The map: class becomes struct, instance becomes a value, constructor becomes a static factory, destructor becomes the scope plus <code>drop</code>, inheritance becomes composition, the interface becomes the trait, virtual dispatch becomes <code>any Trait</code> or a function pointer, and encapsulation becomes the type plus <code>pub</code>.</p>
 <section><h2 id="s10-2">Structs Are the Class</h2></section>
 <p>A class is a blueprint describing the fields and methods of its instances. Coral's blueprint is the struct, and a value of a struct type is the instance.</p>
 <p>The standard library's vector, quoted from <code>std::vec</code>:</p>
@@ -48,7 +48,7 @@
 <p>The struct declares the data. <code>Vec&lt;i32&gt;</code> is the type, and a particular vector with three elements, capacity four, and a heap buffer is a value of it. The five-vector and the thousand-vector are two instances carrying their own <code>data</code>, <code>len</code>, and <code>cap</code>.</p>
 <p>Behaviour lives in an extend block beside the declaration:</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub extend&lt;T&gt; Vec&lt;T&gt; {
-    static Vec&lt;T&gt; new() {
+    Vec&lt;T&gt; new() {
         return Vec&lt;T&gt; { .data = null, .len = 0, .cap = 0 };
     }
 
@@ -109,7 +109,7 @@ alias.rc-&gt;count += 1;</code></pre></div>
 <p><code>bump</code> mutates the receiver through <code>self</code>; <code>current</code> promises not to, and the <code>#[[const]]</code> attribute is the promise. A const method that assigns to <code>self</code> is an error, and a const method can be called on a read-only value where a mutating one cannot.</p>
 <p>A method belonging to the type rather than a value is <code>static</code>, and it has no <code>self</code>:</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub extend Counter {
-    static Counter start() {
+    Counter start() {
         return Counter { .value = 0 };
     }
 }</code></pre></div>
@@ -126,7 +126,7 @@ alias.rc-&gt;count += 1;</code></pre></div>
 <p>A constructor brings an object into existence and leaves it in a valid state. It matters because of the invariant, a property the type promises always to hold, such as a vector's length never exceeding its capacity. An object built wrong fails later in a method that trusted the invariant.</p>
 <p>Coral's only constructor is the static factory. A static method fills the fields and returns the value, and the library's constructors all declare the variable, set every field, and return it.</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub extend&lt;T&gt; Vec&lt;T&gt; {
-    static Vec&lt;T&gt; withCap(usize capacity) {
+    Vec&lt;T&gt; withCap(usize capacity) {
         return Vec&lt;T&gt; {
             .data = alloc&lt;T&gt;(capacity),
             .len  = 0,
@@ -156,15 +156,15 @@ alias.rc-&gt;count += 1;</code></pre></div>
     // ... read the file ...
     // fileClose(f) runs here, on every path out, including an early return
 }</code></pre></div>
-<p>The third form is the compiler-provided <code>@drop</code> trait. A conforming type gets its cleanup emitted automatically at the end of every scope where a value dies, once, on every exit path, in reverse order of declaration, like the <code>defer</code> statements of the same scope:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub extend&lt;T&gt; SmartPtr&lt;T&gt; : @drop {
+<p>The third form is the compiler-provided <code>drop</code> trait. A conforming type gets its cleanup emitted automatically at the end of every scope where a value dies, once, on every exit path, in reverse order of declaration, like the <code>defer</code> statements of the same scope:</p>
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub extend&lt;T&gt; SmartPtr&lt;T&gt; : drop {
     void drop() {
         self.dispose();
     }
 }</code></pre></div>
 <p>With this conformance, every <code>SmartPtr&lt;T&gt;</code> local is released at its closing brace with no release written.</p>
 <p>Most standard library files free by hand and disable automatic cleanup for the whole file with <code>#[[no_drop_all]]</code>, which keeps compile times down because every program compiles the library. Application files get automatic release. Never call <code>drop()</code> yourself; E1301 forbids it because the scope will also call it. To release early, call the ordinary cleanup method or scope the value.</p>
-<p>If a value conforms to <code>@drop</code>, the scope fires its <code>drop</code> on exit; a hand-written <code>drop()</code> call is E1301 because it would release twice. Call <code>dispose</code> to release early; otherwise let the scope do it once.</p>
+<p>If a value conforms to <code>drop</code>, the scope fires its <code>drop</code> on exit; a hand-written <code>drop()</code> call is E1301 because it would release twice. Call <code>dispose</code> to release early; otherwise let the scope do it once.</p>
 <section><h2 id="s10-8">Inheritance and Its Absence</h2></section>
 <p>Inheritance defines one type as an extension of another: the subclass gets the base's members and adds its own. It drags in single and multiple inheritance, mixins, abstract and sealed classes, overriding, virtual methods, the diamond problem, virtual inheritance, and linearisation.</p>
 <p>Coral has none of it by design. There is no subtyping: a type is exactly what it is, and no value of one type stands in for another. That empties the list: no inheritance, mixins, classes, overriding, base method, diamond, or hierarchy to linearise. The machinery has no subject.</p>
@@ -177,7 +177,7 @@ alias.rc-&gt;count += 1;</code></pre></div>
 }
 
 pub extend&lt;T&gt; Queue&lt;T&gt; {
-    static Queue&lt;T&gt; new() {
+    Queue&lt;T&gt; new() {
         return Queue&lt;T&gt; { .inner = Deque&lt;T&gt;::new() };
     }
 
@@ -220,7 +220,7 @@ pub extend&lt;T&gt; LoggingQueue&lt;T&gt; {
 
 pub extend Circle : Shape {
     f64 area() const      { return 3.14159 * self.radius * self.radius; }
-    f64 perimeter() const { return 2.0 * 3.14159 * self.radius; }
+    f64 perimeter() { return 2.0 * 3.14159 * self.radius; }
     str name() const      { return &quot;circle&quot;; }
 }</code></pre></div>
 <p>The colon reads satisfies: <code>Circle : Shape</code> means Circle keeps the Shape promise. Circle stays exactly Circle and merely implements the three methods. Conformance is nominal and checked method by method: a missing method is E1203, a wrong signature is E1202, at the conformance site.</p>
@@ -267,7 +267,7 @@ for (any Shape s : shapes) {
 }
 
 pub extend Shape {
-    f64 area() const {
+    f64 area() {
         switch (self) {
             Shape::Circle { radius }            =&gt; { 3.14159 * radius * radius; },
             Shape::Rectangle { width, height }  =&gt; { width * height; },
@@ -313,7 +313,7 @@ pool.dispose();               // return the whole region</code></pre></div>
 
 pub extend Square : Shape {
     f64 area() const      { return self.side * self.side; }
-    f64 perimeter() const { return 4.0 * self.side; }
+    f64 perimeter() { return 4.0 * self.side; }
     str name() const      { return &quot;square&quot;; }
 }</code></pre></div>
 <p>A client that reports on a collection uses the trait object because the collection is heterogeneous:</p>
@@ -364,8 +364,8 @@ pub extend MemoryRepository : Repository {
 }</code></pre></div>
 <p><code>touch</code> never names <code>MemoryRepository</code>; it names the operations the trait declares, and the compiler checks at instantiation that <code>R</code> supplies them. Swapping in a database-backed repository is a new struct and a new conformance, with <code>touch</code> unchanged. Composition, the trait, and static resolution replace inheritance.</p>
 <section><h2 id="s10-19">The OOP Verdict</h2></section>
-<p>Coral is not object-oriented in the class sense: no classes, no inheritance, no virtual methods, no overriding, no access modifiers, and no class-style destructor. The <code>@drop</code> trait and the scope provide automatic release.</p>
-<p>The object model is real: the struct is the class-like type, the method its behaviour, the factory its constructor, the scope and <code>@drop</code> its destructor, the trait its interface, and composition its inheritance. Coral keeps data and behaviour in one type, so every relationship is a visible value.</p>
+<p>Coral is not object-oriented in the class sense: no classes, no inheritance, no virtual methods, no overriding, no access modifiers, and no class-style destructor. The <code>drop</code> trait and the scope provide automatic release.</p>
+<p>The object model is real: the struct is the class-like type, the method its behaviour, the factory its constructor, the scope and <code>drop</code> its destructor, the trait its interface, and composition its inheritance. Coral keeps data and behaviour in one type, so every relationship is a visible value.</p>
 <section><h2 id="s10-20"><a href="../10-object-oriented-programming/index.html">Chapter 10</a> Summary</h2></section>
 <p>Object-oriented programming organises a program around objects, and Coral's object model is the struct, the method, the trait, and composition, with none of the class machinery.</p>
 <p>The struct is the class-like type, holding fields and, in an extend block, methods; a value of the type is an instance. <code>pub</code> controls visibility across modules, and <code>#[[no_extend]]</code> seals a type.</p>
@@ -373,7 +373,7 @@ pub extend MemoryRepository : Repository {
 <p>Methods bind through the receiver, implicit as <code>self</code> or explicit as a first parameter. Const methods do not mutate; statics are called with <code>::</code>; instance methods with <code>.</code>.</p>
 <p>Coral has no <code>public</code>, <code>private</code>, or <code>protected</code>. Encapsulation is the opaque type, the distinct type, the underscore convention, and <code>pub</code>, with the rest a documented interface.</p>
 <p>A constructor is a static factory: declare the value, fill every field, return it, called with <code>::</code>. It establishes invariants, and there are no copy or move constructors.</p>
-<p>A destructor is the scope: release through a cleanup method such as <code>dispose</code>, through <code>defer</code>, or automatically through <code>@drop</code>, once per value in reverse declaration order. Library files opt out with <code>#[[no_drop_all]]</code>.</p>
+<p>A destructor is the scope: release through a cleanup method such as <code>dispose</code>, through <code>defer</code>, or automatically through <code>drop</code>, once per value in reverse declaration order. Library files opt out with <code>#[[no_drop_all]]</code>.</p>
 <p>Inheritance does not exist: no subtyping, mixins, abstract or sealed classes, overriding, virtual methods, diamond, or linearisation. Composition replaces is-a with has-a.</p>
 <p>Composition and delegation are the model: the queue wraps a deque and forwards, a decorator forwards and adds behaviour, and the set and cache are built from a map and a list.</p>
 <p>The trait is the interface: method signatures implemented per type in an extend block, nominal and checked (E1202 and E1203 for a bad or missing method, E1201 for a duplicate). A generic against the trait works for every implementer, resolved statically.</p>

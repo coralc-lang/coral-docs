@@ -40,7 +40,7 @@
 <section><h2 id="s19-1">Threads</h2></section>
 <p>An OS thread is a sequence of instructions the kernel schedules onto a core, with its own stack and registers. Creating one creates a real kernel object and a real stack. Nothing in Coral stands between the call and that object.</p>
 <p>The thread module has a deliberately small interface:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::concurrent::thread {
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::thread {
     threadCreate, threadJoin, threadExit, threadCurrent, Thread, ThreadError
 };
 
@@ -49,7 +49,7 @@ pub distinct Thread = rawptr;
 pub Result&lt;Thread, ThreadError&gt; threadCreate(rawptr(rawptr) fn, rawptr arg);</code></pre></div>
 <p>A thread runs a function taking one <code>rawptr</code> and returning one <code>rawptr</code>, the C signature. It is deliberately raw: the compiler cannot know what your thread needs. <code>Thread</code> is a <code>distinct</code> type over <code>rawptr</code>, so a thread handle cannot be confused with another pointer.</p>
 <p>The smallest useful threaded program passes a number to a worker, doubles it, and joins:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::concurrent::thread { threadCreate, threadJoin, Thread, ThreadError };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::thread { threadCreate, threadJoin, Thread, ThreadError };
 
 rawptr worker(rawptr arg) {
     i32* n = (i32*)arg;
@@ -89,7 +89,7 @@ rawptr runJob(rawptr arg) {
 <p>When two threads touch the same value and at least one writes, the result is a data race, which is undefined behaviour. The first defense is the atomic.</p>
 <p>Two threads each adding one to a shared counter a hundred thousand times should yield two hundred thousand, but <code>counter = counter + 1</code> is three actions: load, add, store. If both load <code>7</code>, both compute <code>8</code>, and both store <code>8</code>, one increment is lost. The loss comes from interleaving, not bad luck.</p>
 <p>An atomic fixes this for one word. The thread module provides <code>AtomicU64</code> and <code>AtomicU32</code>:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::concurrent::thread { AtomicU64, AtomicU32 };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::thread { AtomicU64, AtomicU32 };
 
 AtomicU64 counter;
 
@@ -143,7 +143,7 @@ rawptr consumer(rawptr arg) {
 <section><h2 id="s19-4">Mutex, Read-Write Locks, and Semaphores</h2></section>
 <p>An atomic guards one word. For larger shared state, use a mutex: lock before touching the data, unlock after.</p>
 <p>Picture a room with one key. To enter, take the key; everyone else waits until you return it. Forgetting to unlock, or returning early from inside the locked region, leaves the key taken forever and every other thread waiting.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::concurrent::mutex { Mutex };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::mutex { Mutex };
 
 Mutex m;
 u64 counter;
@@ -176,7 +176,7 @@ rawptr bumper(rawptr arg) {
 }</code></pre></div>
 <p>If Alice transfers X to Y while Bob transfers Y to X, Alice holds X and waits for Y, Bob holds Y and waits for X, and the bank freezes. The cheapest remedy is lock ordering: give every lock a total order and always acquire in that order. Both transfers then take the smaller-numbered account first and no cycle can form. The library cannot prevent deadlock; the discipline is yours.</p>
 <p>An <code>RwLock</code> allows any number of readers or one writer, never both:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::concurrent::rwlock { RwLock };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::rwlock { RwLock };
 
 RwLock rw;
 Config config;
@@ -194,7 +194,7 @@ void updateConfig(Config* next) {
 }</code></pre></div>
 <p><code>readLock</code> and <code>writeLock</code> acquire; <code>unlock</code> releases either. <code>tryReadLock</code> and <code>tryWriteLock</code> are the non-blocking forms. The configuration cache is canonical: many concurrent reads, rare writes. An rwlock costs more than a plain mutex, so for short critical sections a <code>Mutex</code> is usually faster. Holding a read lock and writing anyway turns the whole apparatus into a placebo.</p>
 <p>A semaphore is a gate that lets a fixed number through. It holds a count; <code>wait</code> decrements and blocks at zero, and <code>post</code> increments and wakes a waiter.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::concurrent::semaphore { Semaphore };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::semaphore { Semaphore };
 
 Semaphore connections;
 connections.init(4);            // at most four at once
@@ -208,8 +208,8 @@ void fetchPage(str url) {
 <p>The semaphore guarantees at most four open connections. Change the initial value to cap downloads, workers, or printers. <code>tryWait</code> is non-blocking, and <code>value</code> reads the count. A binary semaphore (<code>init(1)</code>) is almost a mutex, but has no owner: any thread may <code>post</code>. Use semaphores to limit and signal; use mutexes to own.</p>
 <section><h2 id="s19-5">The Condition Variable: Waiting on a Predicate</h2></section>
 <p>A thread waiting for work could spin, burning a core, or sleep and check, which is slow or wasteful. A condition variable is a nap with an alarm: block until the predicate might be true.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::concurrent::thread { ConditionVar };
-import(lib) std::concurrent::mutex { Mutex };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::thread { ConditionVar };
+import std::mutex { Mutex };
 
 Mutex mutex;
 ConditionVar cond;
@@ -229,9 +229,9 @@ while (!predicate())
 <p>That is the whole rule. The next section applies it.</p>
 <section><h2 id="s19-6">The Producer and the Consumer: A Complete Exchange</h2></section>
 <p>The producer-consumer queue is the hello world of condition variables and the engine behind the thread pool, channel, and actor mailbox. Build it once from a ring buffer, a mutex, and two condition variables (item ready, room free).</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::concurrent::mutex { Mutex };
-import(lib) std::concurrent::thread { ConditionVar };
-import(lib) std::mman { alloc, dealloc };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::mutex { Mutex };
+import std::thread { ConditionVar };
+import std::mman { alloc, dealloc };
 
 pub struct BoundedQueue {
     Mutex mutex;
@@ -332,14 +332,14 @@ void main() {
 <p>Never write <code>if (empty) wait()</code>: it checks once and can proceed after a spurious wakeup with the item already gone. The <code>while</code> rechecks after every wake. This is a correctness rule, not style.</p>
 <section><h2 id="s19-7">Thread Pools</h2></section>
 <p>Spawning a thread per task does not scale: thread creation, stack reservation, and scheduling are expensive. A thread pool keeps a fixed set of workers and feeds them tasks from a queue.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::concurrent::threadpool { ThreadPool };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::threadpool { ThreadPool };
 
 ThreadPool pool;
 pool.init(8);                 // eight workers
 pool.enqueue(work, arg);      // queue a task
 // ...
 pool.deinit();                // drain, then shut the workers down</code></pre></div>
-<p><code>init(numThreads)</code> creates workers and reports success. <code>enqueue(func, arg)</code> adds a task and reports acceptance. <code>deinit</code> drains remaining tasks and shuts the workers down. The pool implements <code>@drop</code>, but explicit <code>deinit</code> is needed when shutdown must drain.</p>
+<p><code>init(numThreads)</code> creates workers and reports success. <code>enqueue(func, arg)</code> adds a task and reports acceptance. <code>deinit</code> drains remaining tasks and shuts the workers down. The pool implements <code>drop</code>, but explicit <code>deinit</code> is needed when shutdown must drain.</p>
 <p>The pool is the bounded queue in production form: tasks are items, workers are consumers, and a stop flag handles shutdown. The worker loop generalizes the consumer loop:</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">void _worker() {
     loop {
@@ -365,8 +365,8 @@ pool.deinit();                // drain, then shut the workers down</code></pre><
 <section><h2 id="s19-8">Async: Overlapping I/O on Fibers</h2></section>
 <p>Threads are often wrong for I/O-bound work: a blocked socket holds a stack and scheduler slot doing nothing. Async expresses the same overlap without a thread per operation. A task yields where it would block and resumes when the operation completes; an async sleep frees the thread.</p>
 <p>Coral's async is built on fibers, lightweight stacks switched without the OS scheduler. There is no <code>async</code> keyword yet, so the runtime is driven by hand. The scheduler is a stack of contexts, a task is a function on one, and the driver is whoever calls <code>run</code>.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::concurrent::async;
-import(lib) std::concurrent::threadpool { ThreadPool };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::async;
+import std::threadpool { ThreadPool };
 
 void fetchAndStore(rawptr arg) {
     // ... do work, and await at the points that would block
@@ -386,7 +386,7 @@ void main() {
 <p><code>spawn(fn, arg)</code> schedules a function on a fresh fiber and returns a one-shot <code>Future*</code>. <code>await(future)</code> suspends the calling fiber until the result is ready. <code>run()</code> drives the scheduler to completion; <code>runOnce()</code> runs one slice; <code>poolRun(pool, fn, arg)</code> offloads a job to a thread pool and returns a future.</p>
 <p><code>await</code> suspends the calling fiber, but the top level is not a fiber, so awaiting there returns an error. Spawn a coordinator fiber and drive from the top level. Await inside a fiber; drive from outside.</p>
 <p><code>sleep(ms)</code> returns an awaitable future that does not block the thread. <code>AsyncChannel</code> passes raw values between fibers: one task sends, another receives, and the queue handles synchronization.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::concurrent::async;
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::async;
 
 async::AsyncChannel ch;
 ch.init(8);                  // buffered; 0 makes it a rendezvous
@@ -394,7 +394,7 @@ ch.init(8);                  // buffered; 0 makes it a rendezvous
 if (ch.send((rawptr)value))  // succeed if buffered or a receiver is parked
     // ...
 async::Future* got = ch.recv(); // resolve now, or when a later send delivers</code></pre></div>
-<p>A channel implements <code>@drop</code> and is cleaned up at scope exit. <code>send</code> does not block: it hands the value to a parked receiver, buffers it if there is room, or returns false. A receiver gets an already-resolved future or one that resolves on a later send; awaiting it parks the fiber.</p>
+<p>A channel implements <code>drop</code> and is cleaned up at scope exit. <code>send</code> does not block: it hands the value to a parked receiver, buffers it if there is room, or returns false. A receiver gets an already-resolved future or one that resolves on a later send; awaiting it parks the fiber.</p>
 <p>Threads are simpler to reason about: code runs straight through, and a blocking call blocks only that thread. Async lets one thread serve thousands of I/O operations on less memory, but requires awaiting at the right points, avoiding blocking calls inside tasks, and remembering suspension. Use async for I/O-bound concurrency at scale, threads for CPU-bound parallelism, and a pool for a bounded number of independent CPU-bound tasks.</p>
 <section><h2 id="s19-9">Threading Models: OS Threads, Green Threads, and Coroutines</h2></section>
 <p>Coral's threads, pool, and fibers are one choice among several threading models.</p>

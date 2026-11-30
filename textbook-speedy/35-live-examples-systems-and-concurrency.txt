@@ -22,7 +22,7 @@ The approach. Write the broken version first, because the failure is the lesson 
 
 The implementation.
 
-    import(lib) std::concurrent::thread {
+    import std::thread {
         threadCreate, threadJoin, Thread, ThreadError, AtomicU64
     };
 
@@ -77,11 +77,11 @@ The approach. A ring buffer with `head` and `count`, one mutex, two condition va
 
 The implementation.
 
-    import(lib) std::concurrent::mutex { Mutex };
-    import(lib) std::concurrent::thread {
+    import std::mutex { Mutex };
+    import std::thread {
         ConditionVar, threadCreate, threadJoin, Thread, ThreadError
     };
-    import(lib) std::mman { alloc, dealloc };
+    import std::mman { alloc, dealloc };
 
     pub struct Queue {
         // all fields below are guarded by this one mutex
@@ -204,15 +204,15 @@ The problem. `threadCreate` per task does not scale: each costs a kernel object,
 
 The intuition. A pool is the 34.2 queue with tasks as items and workers as consumers. A thread calling `submit` produces; each worker locks, waits for a task or stop, takes one, unlocks, runs it, repeats. The queue is a linked list, needing no fixed capacity. Shutdown sets the stop flag under the lock and broadcasts, so workers wake, recheck, and exit after draining.
 
-The approach. A compact pool built on `Mutex`, `ConditionVar`, and `threadCreate`. `std::concurrent::threadpool::ThreadPool` is the production version; reading its source shows there is no hidden machinery.
+The approach. A compact pool built on `Mutex`, `ConditionVar`, and `threadCreate`. `std::threadpool::ThreadPool` is the production version; reading its source shows there is no hidden machinery.
 
 The implementation.
 
-    import(lib) std::concurrent::mutex { Mutex };
-    import(lib) std::concurrent::thread {
+    import std::mutex { Mutex };
+    import std::thread {
         ConditionVar, threadCreate, threadJoin, Thread, ThreadError
     };
-    import(lib) std::mman { alloc, dealloc };
+    import std::mman { alloc, dealloc };
 
     struct Task {
         // a function, its argument, and the next link in the list
@@ -334,9 +334,9 @@ The approach. Use the standard `ThreadPool`. A job carries pointers to input and
 
 The implementation.
 
-    import(lib) std::concurrent::threadpool { ThreadPool };
-    import(lib) std::vec { Vec };
-    import(lib) std::mman { alloc, dealloc };
+    import std::threadpool { ThreadPool };
+    import std::vec { Vec };
+    import std::mman { alloc, dealloc };
 
     struct MapJob {
         // one chunk's inputs, its output range, and the function to apply
@@ -416,8 +416,8 @@ The approach. A producer fiber pushes values into an `AsyncChannel` with a sleep
 
 The implementation.
 
-    import(lib) std::concurrent::async;
-    import(lib) std::io::ios { println };
+    import std::async;
+    import std::ios { println };
 
     pub void producerStage(rawptr arg) {
         async::AsyncChannel* ch = (async::AsyncChannel*)arg;
@@ -475,8 +475,8 @@ The approach. A shared counter of finished tasks, a semaphore of four permits, a
 
 The implementation.
 
-    import(lib) std::concurrent::semaphore { Semaphore };
-    import(lib) std::concurrent::thread {
+    import std::semaphore { Semaphore };
+    import std::thread {
         threadCreate, threadJoin, Thread, ThreadError
     };
 
@@ -535,8 +535,8 @@ The approach. One mutex for bookkeeping, two condition variables for the two gro
 
 The implementation.
 
-    import(lib) std::concurrent::mutex { Mutex };
-    import(lib) std::concurrent::thread { ConditionVar };
+    import std::mutex { Mutex };
+    import std::thread { ConditionVar };
 
     pub struct RwLock {
         // one mutex guards the bookkeeping; two condition variables split the waiters
@@ -606,7 +606,7 @@ The implementation.
 
 The `writersWaiting > 0` term in `readLock` is the whole anti-starvation policy; remove it and readers barge past writers forever. Waking both groups and letting them recheck under the mutex is simpler than choosing which goes next.
 
-Cost and notes. O(1) per operation, but read performance is the point: any number of readers run at once. The mutex is still held during bookkeeping, so this shrinks contention from every access to every transition. Prefer `std::concurrent::rwlock` in production.
+Cost and notes. O(1) per operation, but read performance is the point: any number of readers run at once. The mutex is still held during bookkeeping, so this shrinks contention from every access to every transition. Prefer `std::rwlock` in production.
 
 Edge cases. Taking the read lock twice can deadlock if a writer arrives between: the second `readLock` blocks, the writer is stuck behind the first. A writer must not call `readLock` while holding the write lock, or vice versa. A reader that crashes without releasing leaves writers waiting forever. A lock released by a non-owner corrupts the counts.
 
@@ -622,8 +622,8 @@ The approach. A mutex, one condition variable, the number of parties, the waitin
 
 The implementation.
 
-    import(lib) std::concurrent::mutex { Mutex };
-    import(lib) std::concurrent::thread { ConditionVar };
+    import std::mutex { Mutex };
+    import std::thread { ConditionVar };
 
     pub struct Barrier {
         // parties is fixed; waiting and generation change every round
@@ -689,9 +689,9 @@ The approach. A job carries the data, range, cutoff, and an output slot. A recur
 
 The implementation.
 
-    import(lib) std::vec { Vec };
-    import(lib) std::mman { alloc, dealloc };
-    import(lib) std::concurrent::thread {
+    import std::vec { Vec };
+    import std::mman { alloc, dealloc };
+    import std::thread {
         threadCreate, threadJoin, Thread, ThreadError
     };
 
@@ -786,9 +786,9 @@ The approach. A table of five mutexes. Each philosopher computes the two fork in
 
 The implementation.
 
-    import(lib) std::mman { alloc, dealloc };
-    import(lib) std::concurrent::mutex { Mutex };
-    import(lib) std::concurrent::thread {
+    import std::mman { alloc, dealloc };
+    import std::mutex { Mutex };
+    import std::thread {
         threadCreate, threadJoin, Thread, ThreadError
     };
 
@@ -898,8 +898,8 @@ The approach. A mutex protects tokens and the last-refill time, a monotonic cloc
 
 The implementation.
 
-    import(lib) std::concurrent::mutex { Mutex };
-    import(lib) std::time {
+    import std::mutex { Mutex };
+    import std::time {
         Timespec, nowMonotonic, subTimespec, timespecToF64, sleepMs
     };
 

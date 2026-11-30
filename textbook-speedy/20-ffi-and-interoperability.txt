@@ -62,7 +62,7 @@ The Windows fragment shows longer names and types such as `u32` and `bool` where
 
 A complete binding can be tiny. This program opens and closes a file with no wrapper:
 
-    import(lib) platform::libc { open, close };
+    import platform::libc { open, close };
 
     void main() {
         i32 fd = open(C"/etc/hosts", 0, 0);
@@ -208,8 +208,8 @@ A wrapper for a C file API shows the shape. The C side offers the standard trio:
 
 Wrap it in an owned type with a drop and a `Result`-returning open:
 
-    import(lib) platform::libc { fopen, fread, fclose };
-    import(lib) std::text::string { String };
+    import platform::libc { fopen, fread, fclose };
+    import std::string { String };
 
     pub struct File {
         rawptr handle;
@@ -221,7 +221,7 @@ Wrap it in an owned type with a drop and a `Result`-returning open:
         Unknown { i32 code; },
     }
 
-    pub extend File : @drop {
+    pub extend File : drop {
         void drop() { fclose(self.handle); }
     }
 
@@ -240,7 +240,7 @@ Wrap it in an owned type with a drop and a `Result`-returning open:
         return (usize)n;
     }
 
-The wrapper hides every awkward detail. `fopen`'s null becomes a typed `Result` error. The handle is owned and closed by `@drop`, so RAII works at the boundary. C-string conversion happens once inside. Callers write `fileOpen("config.txt")` and never hold a `rawptr` or remember to close.
+The wrapper hides every awkward detail. `fopen`'s null becomes a typed `Result` error. The handle is owned and closed by `drop`, so RAII works at the boundary. C-string conversion happens once inside. Callers write `fileOpen("config.txt")` and never hold a `rawptr` or remember to close.
 
 A wrapper turns a C library from a pile of footguns into a tool teammates can use without the C manual. Do the boundary work once, in one file.
 
@@ -257,7 +257,7 @@ This is the variants chapter's pattern matching applied at the boundary: a C int
 
 When C reports failure with a sentinel and sets `errno`, the wrapper reads `errno` through its accessor. On POSIX, `errno` is reached through `__errno_location`, which returns a pointer to the current thread's error cell:
 
-    import(lib) platform::libc { __errno_location };
+    import platform::libc { __errno_location };
 
     i32 currentErrno() {
         return *__errno_location();
@@ -338,15 +338,15 @@ Sometimes a Coral function must be callable from C: an entry point, a callback, 
 
 `extern("C")` asserts the C convention; `#[[no_mangle]]` keeps the symbol name. Together they make `coral_entry` visible and callable by that name. A callback needs no extra attributes beyond the C-compatible signature.
 
-Three rules keep the reverse direction safe. A Coral function passed to C must not throw, panic, or unwind across the boundary; communicate errors through return values. A `@drop` type must never be passed by value to C, because C cannot run the destructor; it may cross by pointer under the wrapper's ownership contract. Keep the exported surface small: every exported symbol is a contract with code you cannot see.
+Three rules keep the reverse direction safe. A Coral function passed to C must not throw, panic, or unwind across the boundary; communicate errors through return values. A `drop` type must never be passed by value to C, because C cannot run the destructor; it may cross by pointer under the wrapper's ownership contract. Keep the exported surface small: every exported symbol is a contract with code you cannot see.
 
 20.10 A Worked Example: Reading a File Through a Wrapper
 
 This program reads a text file through the wrapper, keeping the mess in one module. First the wrapper:
 
     // file.crl, the only module that mentions a rawptr
-    import(lib) platform::libc { fopen, fread, fclose };
-    import(lib) std::text::string { String };
+    import platform::libc { fopen, fread, fclose };
+    import std::string { String };
 
     pub struct File { rawptr handle; }
     pub variant FileError {
@@ -354,7 +354,7 @@ This program reads a text file through the wrapper, keeping the mess in one modu
         Unknown { i32 code; },
     }
 
-    pub extend File : @drop {
+    pub extend File : drop {
         void drop() { fclose(self.handle); }
     }
 
@@ -374,8 +374,8 @@ This program reads a text file through the wrapper, keeping the mess in one modu
 
 Then the program that uses it, which never sees C:
 
-    import(lib) std::io::ios { println, eprintln };
-    import(lib) std::text::string { String };
+    import std::ios { println, eprintln };
+    import std::string { String };
     import file;
 
     Result<String, FileError> readWholeFile(str path) {
@@ -427,6 +427,6 @@ The wrapper does not hide failure, and should not: reading can fail, and failure
 
 8. Callbacks. Declare a C function taking a per-element callback, write and pass the Coral callback, and explain why the callback must avoid owned Coral types.
 
-9. Export. Write a Coral function with C calling convention and unmangled name that C could call. Why does a `@drop` type not belong in its signature, even by pointer-as-value?
+9. Export. Write a Coral function with C calling convention and unmangled name that C could call. Why does a `drop` type not belong in its signature, even by pointer-as-value?
 
 10. Design and meta. Design a wrapper for a C library you know (zlib, sqlite, a graphics library): which types become structs, which functions return `Result`s, and where destructors go. Then describe when calling C directly, with no wrapper, is right and why the wrapper is not worth its cost.

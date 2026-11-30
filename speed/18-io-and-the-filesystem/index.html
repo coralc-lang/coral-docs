@@ -33,22 +33,22 @@
 <p>The outside world can fail unpredictably: deleted files, denied permissions, full disks, closed pipes. <code>Result</code> makes those failures explicit, so nearly every I/O function returns one.</p>
 <p>This chapter tours <code>std::io</code>: the tree, console I/O, files, buffering and binary I/O, paths and directories, environment and processes, logging and terminals, errors, and a worked program.</p>
 <section><h2 id="s18-0">The Whole I/O Surface at a Glance</h2></section>
-<p>Every module below lives under <code>std::io</code>. The compiler prelude loads <code>std::io::ios</code> (with <code>std::text::string</code>, <code>std::option</code>, <code>std::result</code>, <code>std::vec</code>, <code>std::collections::arr</code>, and <code>core::str</code>), so <code>print</code>, <code>println</code>, <code>readLine</code>, <code>read</code>, <code>readVal</code>, the parsers, the manipulators, and <code>String</code> need no import.</p>
+<p>Every module below lives under <code>std::io</code>. The compiler prelude loads <code>std::ios</code> (with <code>std::string</code>, <code>std::option</code>, <code>std::result</code>, <code>std::vec</code>, <code>std::arr</code>, and <code>core::str</code>), so <code>print</code>, <code>println</code>, <code>readLine</code>, <code>read</code>, <code>readVal</code>, the parsers, the manipulators, and <code>String</code> need no import.</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">text</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-text">module              purpose                          headline names
-std::io::ios        console I/O and parsing          print println eprint vaprint readLine read readVal spaces hex parseI64
-std::io::fs         files, dirs, metadata            fileOpen fileRead fileWrite readFileToString
-std::io::bio        typed binary readers/writers     FileReader FileWriter readU32Le writeU32Be
-std::io::fios       C FILE* buffered streams         FileHandle fileOpen fileReadAll fileWriteString
-std::io::path       path string manipulation         join normalize extension stem parent filename
-std::io::process    subprocesses                     spawn waitFor readStdout run exit
-std::io::env        environment variables            get getInto set unset all
-std::io::cmd        command-line arguments           ArgParser commandLine
-std::io::log        structured logging               Logger LogLevel
-std::io::term       ANSI terminal control            reset bold red cursorPos clearScreen</code></pre></div>
+std::ios        console I/O and parsing          print println eprint vaprint readLine read readVal spaces hex parseI64
+std::fs         files, dirs, metadata            fileOpen fileRead fileWrite readFileToString
+std::bio        typed binary readers/writers     FileReader FileWriter readU32Le writeU32Be
+std::fios       C FILE* buffered streams         FileHandle fileOpen fileReadAll fileWriteString
+std::path       path string manipulation         join normalize extension stem parent filename
+std::process    subprocesses                     spawn waitFor readStdout run exit
+std::env        environment variables            get getInto set unset all
+std::cmd        command-line arguments           ArgParser commandLine
+std::log        structured logging               Logger LogLevel
+std::term       ANSI terminal control            reset bold red cursorPos clearScreen</code></pre></div>
 <p>Three facts hold. <code>fs</code> is the base module; it defines <code>IoError</code>, which the others return. The tree is layered: <code>fs</code> issues raw system calls, <code>fios</code> wraps buffered C <code>FILE*</code>, <code>bio</code> adds typed encoding, and <code>ios</code> provides console conveniences. The portable surface is identical across platforms; only the raw error codes in <code>IoError</code> differ.</p>
 <section><h2 id="s18-1">The Shape of the I/O Library</h2></section>
 <p>Where does a printed value go?</p>
-<p>C uses the variadic <code>printf</code>, which trusts a runtime format string. Coral uses ordinary compile-time-checked functions in <code>std::io::ios</code>:</p>
+<p>C uses the variadic <code>printf</code>, which trusts a runtime format string. Coral uses ordinary compile-time-checked functions in <code>std::ios</code>:</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub void print&lt;comptime T&gt;(T fmt, ...)
 pub void println&lt;comptime T&gt;(T fmt, ...)
 pub void eprint&lt;comptime T&gt;(T fmt, ...)
@@ -58,7 +58,7 @@ pub void eprintln&lt;comptime T&gt;(T fmt, ...)</code></pre></div>
 <p><code>fs</code> is the filesystem, <code>bio</code> and <code>fios</code> move bytes through it, and <code>ios</code> is the usual entry point. The chapter proceeds top-down.</p>
 <section><h2 id="s18-2">Console Output: print, println, and the Manipulators</h2></section>
 <p>Formatting a line is the first job of most programs.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::io::ios { println, eprintln };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::ios { println, eprintln };
 
 void main() {
     i32 x = 255;
@@ -71,14 +71,14 @@ void main() {
     println(&quot;dec {} hex {:x} bin {:b}&quot;, x, x, x);
     eprintln(&quot;wrote {} bytes&quot;, 42);          // to stderr, not stdout
 }</code></pre></div>
-<p><code>{}</code> consumes the next argument and dispatches on its type. It handles built-in scalars, <code>bool</code>, <code>cchar</code>, <code>char</code>, both C string types, <code>str</code>, <code>String</code>, <code>rawptr</code>, manipulators, and any type implementing <code>@toStr</code>. Anything else is a compile error, so a struct cannot be printed as raw bytes.</p>
+<p><code>{}</code> consumes the next argument and dispatches on its type. It handles built-in scalars, <code>bool</code>, <code>cchar</code>, <code>char</code>, both C string types, <code>str</code>, <code>String</code>, <code>rawptr</code>, manipulators, and any type implementing <code>toStr</code>. Anything else is a compile error, so a struct cannot be printed as raw bytes.</p>
 <p><code>{{</code> prints a literal <code>{</code>, <code>}}</code> a literal <code>}</code>, and placeholder count must equal trailing argument count. <code>{:d}</code> is decimal, <code>{:x}</code> hexadecimal, <code>{:b}</code> binary, and <code>{:p}</code> a pointer. <code>{..}</code> spreads an iterable, separating elements with a comma and space.</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">// {:d} is decimal; {..} spreads an iterable, separating with &quot;, &quot;
 println(&quot;value = {:d} hex = {:x} bin = {:b}&quot;, 255, 255, 255);
 println(&quot;items: {..}&quot;, numbers);</code></pre></div>
 <p>Integer specifiers are integer-only; <code>char</code> counts as an integer and renders its codepoint. A float with <code>{:x}</code> is a compile error. <code>{..}</code> requires a range-for iterable, also checked at build time.</p>
 <p>Pass a manipulator when you want special rendering through plain <code>{}</code>. <code>ios</code> defines five:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::io::ios { _spaces, _repeat, _hex, _bin, _fixed };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::ios { _spaces, _repeat, _hex, _bin, _fixed };
 
 // a manipulator renders specially through the plain {} placeholder
 println(&quot;{}right-aligned&quot;, _spaces(10));   // ten spaces, then the text
@@ -88,15 +88,15 @@ println(&quot;{}&quot;, _bin(0b1010));               // 0b1010
 println(&quot;{}&quot;, _fixed(3.14159, 2));         // 3.14</code></pre></div>
 <p>The signatures are <code>_spaces(u64 count)</code>, <code>_repeat(u8 ch, u64 count)</code>, <code>_hex(u64 value)</code>, <code>_bin(u64 value)</code>, and <code>_fixed(f64 value, u64 precision)</code>. The manipulator structs are module-internal; the underscore-prefixed constructors are the public API. <code>_repeat</code> takes a byte; <code>fmt::repeat</code> takes a <code>str</code> and a count.</p>
 <p>Two caveats:</p>
-<p><strong><code>std::fmt::format</code> is a stub.</strong> Declared <code>String format(str f, ...)</code>, it deletes exact <code>{}</code> pairs and substitutes nothing; <code>{:x}</code> is left literally. <code>format("x = {}", 3)</code> returns <code>"x = "</code>. Use <code>print</code>, <code>println</code>, <code>eprint</code>, or <code>eprintln</code> to interpolate, and the <code>formatX</code> family (<code>formatInt</code>, <code>formatFloat</code>, <code>formatHex</code>, and the rest) to build a <code>String</code>.</p>
+<p><strong><code>std::format</code> is a stub.</strong> Declared <code>String format(str f, ...)</code>, it deletes exact <code>{}</code> pairs and substitutes nothing; <code>{:x}</code> is left literally. <code>format("x = {}", 3)</code> returns <code>"x = "</code>. Use <code>print</code>, <code>println</code>, <code>eprint</code>, or <code>eprintln</code> to interpolate, and the <code>formatX</code> family (<code>formatInt</code>, <code>formatFloat</code>, <code>formatHex</code>, and the rest) to build a <code>String</code>.</p>
 <p><strong>Output is unbuffered, and <code>flush</code> is a no-op.</strong> Each <code>print</code> builds a line in a 1024-byte stack buffer and issues one <code>write(2)</code>, so a line is never split across syscalls. <code>flush()</code> exists for symmetry and does nothing. A line printed before a crash is already on the terminal.</p>
 <section><h2 id="s18-3">Console Input: Reading a Line and Reading Values</h2></section>
 <p>Reading is the mirror image of printing, and more delicate: input may be malformed.</p>
 <p><code>readLine</code> reads one line into a <code>String</code> you own:</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub bool readLine(String* out)
 
-import(lib) std::io::ios { readLine, println };
-import(lib) std::text::string { String };
+import std::ios { readLine, println };
+import std::string { String };
 
 void main() {
     String line = String::new();
@@ -114,7 +114,7 @@ void main() {
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub void read&lt;comptime T&gt;(T* out)
 pub T    readVal&lt;T&gt;()
 
-import(lib) std::io::ios { read, readVal };
+import std::ios { read, readVal };
 
 // read dispatches on the type of its output parameter
 i32 n = readVal&lt;i32&gt;();      // reads a line, parses an integer
@@ -130,7 +130,7 @@ read(&amp;s);                    // reads a line into a String</code></pre></div
 pub u64 parseU64(str sv, bool* ok)
 pub f64 parseF64(str sv, bool* ok)
 
-import(lib) std::io::ios { parseI64, parseF64 };
+import std::ios { parseI64, parseF64 };
 
 bool ok = false;
 // success is reported through the out-parameter, not the return value
@@ -140,8 +140,8 @@ i64 bad = parseI64(&quot;12x&quot;, &amp;ok);     // ok is false, bad is 0</code
 <p>Use this lightweight form when yes-or-no is enough and failure needs no detail. Use <code>Result</code> when the caller needs to know why. Never ignore <code>ok</code>: <code>parseI64("abc", &amp;ok)</code> returns <code>0</code>, indistinguishable from a real zero.</p>
 <section><h2 id="s18-5">Files: Opening, Reading, Writing, Closing</h2></section>
 <p>A file begins with an open call that returns a handle or an error.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::io::fs { fileOpen, fileClose, File, IoError };
-import(lib) std::result { Result };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::fs { fileOpen, fileClose, File, IoError };
+import std::result { Result };
 
 // fileOpen returns a Result, never a sentinel value
 Result&lt;File, IoError&gt; opened = fileOpen(&quot;notes.txt&quot;, &quot;r&quot;);
@@ -169,8 +169,8 @@ pub Result&lt;isize, IoError&gt; fileSeek(File f, isize offset, i32 whence)</cod
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub Result&lt;String, IoError&gt; readFileToString(str path)
 pub Result&lt;bool, IoError&gt;   writeFileFromString(str path, const String* data)
 
-import(lib) std::io::fs { readFileToString, writeFileFromString };
-import(lib) std::text::string { String };
+import std::fs { readFileToString, writeFileFromString };
+import std::string { String };
 
 Result&lt;String, IoError&gt; loaded = readFileToString(&quot;notes.txt&quot;);
 if (loaded.isOk()) {
@@ -191,7 +191,7 @@ pub Option&lt;bool&gt; statPath(str path, Stat* out)
 pub Result&lt;bool, IoError&gt; deleteFile(str path)
 pub Result&lt;bool, IoError&gt; renameFile(str oldPath, str newPath)
 
-import(lib) std::io::fs { fileExists, canAccess, deleteFile, renameFile, R_OK, W_OK };
+import std::fs { fileExists, canAccess, deleteFile, renameFile, R_OK, W_OK };
 
 // absence is not an error here: fileExists simply returns false
 if (fileExists(&quot;config.txt&quot;)) { /* ... */ }
@@ -203,7 +203,7 @@ if (canAccess(&quot;config.txt&quot;, W_OK)) { /* writable */ }
 <p>Every successful <code>fileOpen</code> needs exactly one <code>fileClose</code> on every path out, including error paths.</p>
 <section><h2 id="s18-6">Buffered and Binary I/O: bio and fios</h2></section>
 <p>The raw <code>fs</code> functions issue one system call per operation. Two higher layers exist.</p>
-<p><code>std::io::fios</code> wraps C's buffered <code>FILE*</code> in a distinct <code>FileHandle</code>:</p>
+<p><code>std::fios</code> wraps C's buffered <code>FILE*</code> in a distinct <code>FileHandle</code>:</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">// a distinct handle over the C library&#x27;s opaque buffered FILE*
 pub distinct FileHandle = rawptr;
 
@@ -217,12 +217,12 @@ pub bool   fileEof(FileHandle fh)
 pub bool   fileError(FileHandle fh)
 pub void   fileFlush(FileHandle fh)</code></pre></div>
 <p>Buffering accumulates small reads and writes in user space, replacing many syscalls with one per buffer-full. For many short operations, this is the first performance lever.</p>
-<p><code>std::io::bio</code> handles encoding, not buffering. It wraps an open <code>File</code> in <code>FileReader</code> or <code>FileWriter</code> for typed values in a chosen byte order:</p>
+<p><code>std::bio</code> handles encoding, not buffering. It wraps an open <code>File</code> in <code>FileReader</code> or <code>FileWriter</code> for typed values in a chosen byte order:</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub struct FileReader { i32 fd; ... }   // FileReader::fromFd(f)
 pub struct FileWriter { i32 fd; ... }   // FileWriter::fromFd(f)
 
-import(lib) std::io::bio { FileReader, FileWriter };
-import(lib) std::io::fs { fileOpen, fileClose, File };
+import std::bio { FileReader, FileWriter };
+import std::fs { fileOpen, fileClose, File };
 
 // &quot;rb&quot; opens the file in binary mode
 File f = fileOpen(&quot;data.bin&quot;, &quot;rb&quot;).unwrap();
@@ -239,7 +239,7 @@ fileClose(f);   // the wrapper borrows the descriptor, it does not own it</code>
 <p>What is slow is crossing into the kernel, and the number of crossings depends on how you read. <code>fs</code> gives control, <code>fios</code> reduces crossings, and <code>bio</code> provides encoding.</p>
 <section><h2 id="s18-7">Paths, Directories, and Metadata</h2></section>
 <p>A path is a string with grammar, and <code>path</code> parses it without touching the disk. Every function is a pure string operation, so it works on paths that do not exist.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::io::path {
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::path {
     join, normalize, absolute, changeExtension,
     extension, stem, parent, filename, isAbsolute, hasExtension
 };
@@ -266,7 +266,7 @@ pub Result&lt;Dir, IoError&gt;  openDir(str path)
 pub bool readDirEntry(Dir dir, Dirent* out)
 pub void closeDir(Dir dir)</code></pre></div>
 <p><code>createDir</code> makes one directory; <code>createDirRecursive</code> creates missing components like <code>mkdir -p</code> and treats an existing directory as success. <code>mode</code> carries permission bits (<code>448</code> for owner-only <code>rwx</code>, <code>493</code> for <code>0755</code>). <code>removeDir</code> removes only an empty directory; walk and delete contents first. <code>openDir</code> returns a <code>Dir</code> read one entry at a time:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::io::fs {
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::fs {
     openDir, readDirEntry, closeDir, Dirent, getFileType, statPath, Stat
 };
 
@@ -310,16 +310,16 @@ if (statPath(&quot;notes.txt&quot;, &amp;st).isSome()) {
 <p><code>Stat</code> follows POSIX, so its fields are platform-defined numbers: <code>st_size</code> is bytes, <code>st_mode</code> is raw mode bits, and timestamps are seconds and nanoseconds. <code>getFileType</code> maps <code>st_mode</code> to <code>FileType</code>, so no magic numbers are needed. Timestamps use the platform epoch and resolution, so comparing them across platforms is a bug.</p>
 <section><h2 id="s18-8">Environment, Processes, and Arguments</h2></section>
 <p>Three modules connect a program to its surroundings.</p>
-<p><code>std::io::env</code> reads and writes environment variables:</p>
+<p><code>std::env</code> reads and writes environment variables:</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub Option&lt;String&gt; get(str name)
 pub bool getInto(str name, String* out)
 pub Result&lt;bool, IoError&gt; set(str name, str value)
 pub Result&lt;bool, IoError&gt; unset(str name)
 pub usize all(Vec&lt;String&gt;* out)
 
-import(lib) std::io::env { get, getInto, set, unset, all };
-import(lib) std::option { Option };
-import(lib) std::text::string { String };
+import std::env { get, getInto, set, unset, all };
+import std::option { Option };
+import std::string { String };
 
 Option&lt;String&gt; home = get(&quot;HOME&quot;);
 if (home.isSome()) {
@@ -337,7 +337,7 @@ pathVar.free();
 (void)set(&quot;MY_APP_MODE&quot;, &quot;debug&quot;).unwrap();
 (void)unset(&quot;MY_APP_MODE&quot;).unwrap();</code></pre></div>
 <p><code>get</code> returns an owned <code>String</code> in an <code>Option</code>; the caller frees it. <code>getInto</code> writes into a <code>String</code> you own, freeing its old contents first, and returns whether the variable was set. Absence is <code>None</code> or <code>false</code>, never an error. <code>set</code> and <code>unset</code> return <code>Result</code> because changing the environment can fail. <code>all</code> appends every <code>"NAME=VALUE"</code> entry to a <code>Vec&lt;String&gt;</code> and returns the count; free each string before disposing the vector.</p>
-<p><code>std::io::process</code> runs other programs:</p>
+<p><code>std::process</code> runs other programs:</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub struct Process { i32 pid; i32 stdinFd; i32 stdoutFd; i32 stderrFd; }
 pub struct ProcessResult { i32 exitCode; bool signaled; i32 termSignal; }
 
@@ -350,8 +350,8 @@ pub Result&lt;i32, IoError&gt;           run(str cmd, Vec&lt;str&gt;* args)
 pub void                           exit(i32 code)</code></pre></div>
 <p><code>spawn</code> creates a child with pipes on stdin, stdout, and stderr, and returns without waiting. <code>writeStdin</code> sends bytes, <code>readStdout</code> and <code>readStderr</code> receive them, and <code>waitFor</code> blocks until exit and closes the pipes. Read what you need before <code>waitFor</code>, or the child may block on a full pipe.</p>
 <p><code>run</code> spawns, drains both output pipes, waits, and returns the exit code. Use it when you only need success or failure.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::io::process { spawn, run, waitFor, readStdout, Process, ProcessResult };
-import(lib) std::vec { Vec };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::process { spawn, run, waitFor, readStdout, Process, ProcessResult };
+import std::vec { Vec };
 
 // run spawns, drains both pipes, waits, and returns the exit code
 i32 status = run(&quot;grep&quot;, args).unwrap();
@@ -372,7 +372,7 @@ while (true) {
 ProcessResult result = waitFor(&amp;p).unwrap();
 println(&quot;exit {}&quot;, result.exitCode);</code></pre></div>
 <p>Arguments are a <code>Vec&lt;str&gt;</code>. <code>spawn</code> searches <code>PATH</code> like a shell; a path containing a slash is used as given. <code>ProcessResult</code> distinguishes a normal exit (<code>exitCode</code>, <code>signaled</code> false) from a signal death (<code>signaled</code> true, <code>termSignal</code> set). <code>exit(code)</code> terminates the current process immediately; prefer returning a code from <code>i32 main</code> when possible.</p>
-<p><code>std::io::cmd</code> offers <code>ArgParser</code>, but its methods take <code>argc</code> and <code>argv</code> directly:</p>
+<p><code>std::cmd</code> offers <code>ArgParser</code>, but its methods take <code>argc</code> and <code>argv</code> directly:</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">// parse, hasFlag, and getOption all take argc/argv directly
 pub struct ArgParser {
     Vec&lt;String&gt; positional;
@@ -380,7 +380,7 @@ pub struct ArgParser {
     String errMsg;
     usize pos;
 
-    static ArgParser new()
+    ArgParser new()
     void dispose()
     void parse(i32 argc, cchar** argv)
     bool hasFlag(i32 argc, cchar** argv, str shortFlag, str longFlag)
@@ -391,8 +391,8 @@ pub struct ArgParser {
 pub Option&lt;str&gt; commandLine()</code></pre></div>
 <p><code>parse</code> collects non-flag arguments as positionals, skipping anything starting with <code>-</code> and stopping at bare <code>--</code>. <code>hasFlag</code> tests a short or long flag. <code>getOption</code> reads the following value into a <code>String</code> you own. <code>count</code> and <code>get</code> read positionals, and <code>dispose</code> frees owned strings. The catch is <code>argc</code>/<code>argv</code>: <code>void main()</code> does not receive them, so <code>ArgParser</code> pairs naturally with <code>i32 main(i32 argc, cchar** argv)</code>.</p>
 <p>For <code>void main()</code>, use <code>commandLine()</code>, which returns the raw process command line as an <code>Option&lt;str&gt;</code>. On Linux it is <code>/proc/self/cmdline</code> with NUL separators; on Windows it is the string from <code>GetCommandLineA</code>. Reading <code>argv[1]</code> on Linux is a small scan:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::io::cmd { commandLine };
-import(lib) std::option { Option };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::cmd { commandLine };
+import std::option { Option };
 
 // Linux: argv[0]\0argv[1]\0...\0, return argv[1], or &quot;&quot; if absent.
 str firstArg() {
@@ -413,14 +413,14 @@ str firstArg() {
 <p>Do not assume <code>main</code> receives <code>argv</code> as in C. A <code>void main()</code> ignores the runtime's C arguments; the portable accessor is <code>commandLine()</code>.</p>
 <section><h2 id="s18-9">Logging and the Terminal</h2></section>
 <p>Two convenience modules remain.</p>
-<p><code>std::io::log</code> provides a leveled logger:</p>
+<p><code>std::log</code> provides a leveled logger:</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub variant LogLevel { Debug, Info, Warn, Error, Fatal }
 
 pub struct Logger {
     LogLevel minLevel;
     String name;
 
-    static Logger new(str name, LogLevel minLevel)
+    Logger new(str name, LogLevel minLevel)
     void dispose()
     void setLevel(LogLevel level)
     bool enabled(LogLevel level)
@@ -431,7 +431,7 @@ pub struct Logger {
     void fatal(str msg)
 }
 
-import(lib) std::io::log { Logger, LogLevel };
+import std::log { Logger, LogLevel };
 
 Logger log = Logger::new(&quot;server&quot;, LogLevel::Info);
 log.debug(&quot;starting&quot;);            // dropped: below the minimum
@@ -440,7 +440,7 @@ log.info(&quot;listening on port {}&quot;, 8080);
 log.error(&quot;connection dropped&quot;);
 log.dispose();</code></pre></div>
 <p><code>new</code> copies <code>name</code>, so <code>dispose</code> must free it; forgetting leaks one buffer. <code>enabled</code> tells whether a level passes the filter, letting callers skip expensive formatting. <code>Error</code> and <code>Fatal</code> go to stderr; the rest go to stdout. Lines are formatted <code>[LEVEL][name] message</code> through <code>println</code>/<code>eprintln</code>; there is no file sink or structured encoding.</p>
-<p><code>std::io::term</code> emits ANSI escapes for color and cursor control:</p>
+<p><code>std::term</code> emits ANSI escapes for color and cursor control:</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub void reset()
 pub void bold() dim() italic() underline() blink() reverse() hidden() strikethrough()
 
@@ -453,7 +453,7 @@ pub void cursorPos(u64 row, u64 col)
 pub void clearScreen() clearLine() clearToEnd() clearLineEnd()
 pub void saveCursor() restoreCursor() hideCursor() showCursor()
 
-import(lib) std::io::term { green, reset, cursorUp, clearScreen };
+import std::term { green, reset, cursorUp, clearScreen };
 
 green();
 println(&quot;this line is green&quot;);
@@ -468,11 +468,11 @@ reset();   // ANSI escapes are emitted even when output is redirected</code></pr
 }
 // os(op) captures the calling thread&#x27;s current error number
 pub extend IoError {
-    static IoError os(str op)
+    IoError os(str op)
 }</code></pre></div>
 <p>The cases split failures by responsibility. <code>Os</code> means the operating system refused; <code>code</code> is the raw platform number and <code>op</code> names the operation (<code>"open"</code>, <code>"read"</code>, <code>"mkdir"</code>). <code>Eof</code> means the stream ended early, mainly from <code>bio</code>'s exact-count reads. <code>BadUsage</code> means the caller asked for something nonsensical, such as an invalid mode; no system call was made. <code>IoError::os(op)</code> is a library-internal constructor; user code inspects errors.</p>
 <p>Inspect one with an ordinary variant switch:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::io::fs { IoError };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::fs { IoError };
 
 void reportIoError(str path, IoError e) {
     // the three cases split failures by who is responsible
@@ -494,12 +494,12 @@ child never returns             nobody drained its output pipe      read before 
 <p>Handle the <code>Err</code> or propagate it; <code>unwrap</code> is the last resort, not a strategy. An I/O failure is the world misbehaving, not necessarily a program bug, so the same error may warrant a retry in one context and a fatal report in another.</p>
 <section><h2 id="s18-11">Putting It Together: A Word-Count Tool</h2></section>
 <p>This complete <code>wc</code> uses console I/O, file reading, argument access, string scanning, and error handling.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::io::ios { println, eprintln };
-import(lib) std::io::fs { IoError, readFileToString };
-import(lib) std::io::cmd { commandLine };
-import(lib) std::text::string { String };
-import(lib) std::option { Option };
-import(lib) std::result { Result };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::ios { println, eprintln };
+import std::fs { IoError, readFileToString };
+import std::cmd { commandLine };
+import std::string { String };
+import std::option { Option };
+import std::result { Result };
 
 // Linux: the raw command line is argv[0]\0argv[1]\0...\0.
 // Returns argv[1] as a view, or &quot;&quot; when there is none.
@@ -565,10 +565,10 @@ i32 main() {
 }</code></pre></div>
 <p><code>firstArg</code> steps over the program name and returns the first argument as a view valid for the process lifetime. <code>reportIoError</code> handles all three <code>IoError</code> cases. <code>main</code> returns <code>i32</code>: zero on success, one for a missing argument or unreadable file.</p>
 <p>The counting loop walks bytes once, incrementing <code>lines</code> at each newline and <code>words</code> on each whitespace-to-non-whitespace transition, matching <code>wc</code>. <code>text.at(i)</code> is bounds-checked, but the loop guarantees <code>i &lt; text.len</code>. The byte count is <code>text.len</code>; no <code>strlen</code> walk occurs.</p>
-<p><code>readFileToString</code> returned an owned <code>String</code>, so <code>text.free()</code> releases it. Library files use <code>#[[no_drop_all]]</code> and free by hand; ordinary code relies on <code>String</code>'s <code>@drop</code>, so never free twice.</p>
+<p><code>readFileToString</code> returned an owned <code>String</code>, so <code>text.free()</code> releases it. Library files use <code>#[[no_drop_all]]</code> and free by hand; ordinary code relies on <code>String</code>'s <code>drop</code>, so never free twice.</p>
 <p>Three extensions remain as exercises: handle a final line without a newline, stream instead of reading the whole file, and count UTF-8 characters rather than bytes.</p>
 <section><h2 id="s18-12">Exercises</h2></section>
-<section class="exercises"><ol class="exercise-list"><li><span class="ex-label">Comprehension</span>Why does <code>std::io</code> return <code>Result</code> instead of an exception or a <code>-1</code> sentinel? Give a failure a sentinel cannot distinguish from a real value, and say what the <code>Result</code> carries instead.</li><li><span class="ex-label">Comprehension</span>Distinguish <code>print</code>, <code>println</code>, <code>eprint</code>, and <code>eprintln</code>. Give a case where using <code>print</code> instead of <code>eprintln</code> confuses output when piped to a file.</li><li><span class="ex-label">Tracing</span>What do these print, and why: <code>println("a{}b", 1)</code>, <code>println("{{}}")</code>, <code>println("{}", 2, 3)</code>, <code>println("x = {:x}", 3.5)</code>? Which fails to compile?</li><li><span class="ex-label">Implementation</span>Read integers from standard input until end of input, then print their sum and average. Choose between <code>readVal&lt;i32&gt;</code>, <code>readLine</code> plus <code>parseI64</code>, and <code>read</code>; say what happens on a non-number.</li><li><span class="ex-label">Files</span>Write <code>copyFile(str src, str dst)</code> with <code>fileOpen</code>, <code>fileRead</code>, and <code>fileWrite</code> and a fixed buffer, returning <code>Result&lt;bool, IoError&gt;</code>. Rewrite it with <code>readFileToString</code> and <code>writeFileFromString</code>, and compare behavior on files larger than the buffer.</li><li><span class="ex-label">Buffering</span>Estimate the syscalls made by ten thousand short <code>fs</code> <code>fileWrite</code> calls, then rewrite with <code>fios</code> and estimate again. Which layer suits a file written once versus continuously?</li><li><span class="ex-label">Binary</span>Write a file with <code>bio::FileWriter</code> containing a two-byte little-endian length followed by payload. Read it with <code>FileReader</code>, then switch only to <code>readU16Be</code> and explain why the length changes.</li><li><span class="ex-label">Paths</span>For a user path, print parent, filename, stem, extension, and a <code>.bak</code> version without touching the filesystem. Explain how you know no file was opened.</li><li><span class="ex-label">Directories</span>Write <code>countEntries(str dir) usize</code> using <code>openDir</code>, <code>readDirEntry</code>, and <code>closeDir</code>, skipping <code>.</code> and <code>..</code>. What must happen on every exit path?</li><li><span class="ex-label">Processes</span>Run <code>git rev-parse --short HEAD</code> with <code>run</code> and print the exit code. Then use <code>spawn</code>, <code>readStdout</code>, and <code>waitFor</code> to capture output too. Why read before waiting?</li><li><span class="ex-label">Environment</span>Read <code>HOME</code> with <code>get</code> and with <code>getInto</code> into a reusable <code>String</code>. Where is <code>get</code>'s <code>String</code> freed, and what changes with two <code>getInto</code> calls?</li><li>Logging and terminal. Add an <code>Info</code> <code>Logger</code> to the word-count program, logging path and counts. Argue for and against adding <code>term</code> color when output may be redirected.</li><li><span class="ex-label">Errors</span>Extend the word-count program so a missing file exits 2, a permission error exits 3, and any other <code>Os</code> error exits 1, using <code>op</code> and the error number. Which parts are portable?</li><li><span class="ex-label">Stub</span>Call <code>std::fmt::format("value = {}", 42)</code> and print the result. Explain why it does not interpolate, and what to use instead for printing and for building a <code>String</code>.</li><li>Putting it together. Turn the word-count example into <code>grep</code>: print each line containing a search string, prefixed with its line number. Add <code>-c</code> to print only the match count. Which <code>str</code> and <code>strutil</code> functions do you need, and how does ownership change when returning views?</li><li><span class="ex-label">Meta</span>The layering is <code>fs</code> for raw control, <code>fios</code> for buffering, <code>bio</code> for encoding, and <code>ios</code> for convenience. Argue for and against collapsing them into one option-driven module. Where is the line between useful separation and a choice made once?</li></ol></section>
+<section class="exercises"><ol class="exercise-list"><li><span class="ex-label">Comprehension</span>Why does <code>std::io</code> return <code>Result</code> instead of an exception or a <code>-1</code> sentinel? Give a failure a sentinel cannot distinguish from a real value, and say what the <code>Result</code> carries instead.</li><li><span class="ex-label">Comprehension</span>Distinguish <code>print</code>, <code>println</code>, <code>eprint</code>, and <code>eprintln</code>. Give a case where using <code>print</code> instead of <code>eprintln</code> confuses output when piped to a file.</li><li><span class="ex-label">Tracing</span>What do these print, and why: <code>println("a{}b", 1)</code>, <code>println("{{}}")</code>, <code>println("{}", 2, 3)</code>, <code>println("x = {:x}", 3.5)</code>? Which fails to compile?</li><li><span class="ex-label">Implementation</span>Read integers from standard input until end of input, then print their sum and average. Choose between <code>readVal&lt;i32&gt;</code>, <code>readLine</code> plus <code>parseI64</code>, and <code>read</code>; say what happens on a non-number.</li><li><span class="ex-label">Files</span>Write <code>copyFile(str src, str dst)</code> with <code>fileOpen</code>, <code>fileRead</code>, and <code>fileWrite</code> and a fixed buffer, returning <code>Result&lt;bool, IoError&gt;</code>. Rewrite it with <code>readFileToString</code> and <code>writeFileFromString</code>, and compare behavior on files larger than the buffer.</li><li><span class="ex-label">Buffering</span>Estimate the syscalls made by ten thousand short <code>fs</code> <code>fileWrite</code> calls, then rewrite with <code>fios</code> and estimate again. Which layer suits a file written once versus continuously?</li><li><span class="ex-label">Binary</span>Write a file with <code>bio::FileWriter</code> containing a two-byte little-endian length followed by payload. Read it with <code>FileReader</code>, then switch only to <code>readU16Be</code> and explain why the length changes.</li><li><span class="ex-label">Paths</span>For a user path, print parent, filename, stem, extension, and a <code>.bak</code> version without touching the filesystem. Explain how you know no file was opened.</li><li><span class="ex-label">Directories</span>Write <code>countEntries(str dir) usize</code> using <code>openDir</code>, <code>readDirEntry</code>, and <code>closeDir</code>, skipping <code>.</code> and <code>..</code>. What must happen on every exit path?</li><li><span class="ex-label">Processes</span>Run <code>git rev-parse --short HEAD</code> with <code>run</code> and print the exit code. Then use <code>spawn</code>, <code>readStdout</code>, and <code>waitFor</code> to capture output too. Why read before waiting?</li><li><span class="ex-label">Environment</span>Read <code>HOME</code> with <code>get</code> and with <code>getInto</code> into a reusable <code>String</code>. Where is <code>get</code>'s <code>String</code> freed, and what changes with two <code>getInto</code> calls?</li><li>Logging and terminal. Add an <code>Info</code> <code>Logger</code> to the word-count program, logging path and counts. Argue for and against adding <code>term</code> color when output may be redirected.</li><li><span class="ex-label">Errors</span>Extend the word-count program so a missing file exits 2, a permission error exits 3, and any other <code>Os</code> error exits 1, using <code>op</code> and the error number. Which parts are portable?</li><li><span class="ex-label">Stub</span>Call <code>std::format("value = {}", 42)</code> and print the result. Explain why it does not interpolate, and what to use instead for printing and for building a <code>String</code>.</li><li>Putting it together. Turn the word-count example into <code>grep</code>: print each line containing a search string, prefixed with its line number. Add <code>-c</code> to print only the match count. Which <code>str</code> and <code>strutil</code> functions do you need, and how does ownership change when returning views?</li><li><span class="ex-label">Meta</span>The layering is <code>fs</code> for raw control, <code>fios</code> for buffering, <code>bio</code> for encoding, and <code>ios</code> for convenience. Argue for and against collapsing them into one option-driven module. Where is the line between useful separation and a choice made once?</li></ol></section>
       <nav class="chapter-nav"><a href="../../speed/17-text-unicode-formatting-and-parsing/index.html">← Previous</a><a href="../../speed/19-concurrency-and-parallelism/index.html">Next →</a></nav>
     </article>
     <footer class="site-footer">

@@ -32,38 +32,38 @@
       <p>Remove every library from your language and only keywords and byte-moving remain. The container that holds an unknown-length list, the text buffer, and the lookup table all live in the standard library. The language is the grammar; the library is the vocabulary.</p>
 <p>Coral's library is a tree of capabilities. Under <code>std</code> sit <code>collections</code>, <code>text</code>, <code>io</code>, <code>fmt</code>, <code>math</code>, <code>memory</code>, <code>crypto</code>, <code>concurrent</code>, <code>parser</code>, <code>data</code>, and <code>testing</code>; under <code>collections</code>, <code>arr</code>, <code>vec</code>, <code>map</code>, <code>hashmap</code>, <code>unordered_map</code>, <code>set</code>, <code>queue</code>, <code>deque</code>, <code>ringbuf</code>, <code>priorityqueue</code>, <code>linkedlist</code>, <code>tree</code>, <code>trie</code>, <code>bitset</code>, <code>cache</code>, <code>iter</code>, <code>sort</code>, and <code>range</code>.</p>
 <p><code>std</code> is the portable surface. <code>core</code> is what the language is built from: <code>str</code> (methods in <code>core::str</code>), <code>cchar</code>, <code>char_util</code>, and <code>core::limits</code>. Normal programs import from <code>std</code>; <code>platform</code> wraps the OS and is reached only close to the metal.</p>
-<p>Two import spellings. The platform aggregator <code>lib/std/x86_64/&lt;platform&gt;/lib.crl</code> re-exports only <code>option</code>, <code>result</code>, <code>vec</code>, <code>mman</code>, <code>allocator</code>, and <code>intrinsics</code>, so <code>std::vec</code>, <code>std::option</code>, and <code>std::result</code> resolve. <code>std::arr</code> does not; use <code>std::collections::arr</code> or the prelude. Older notes may show <code>std::arr</code>; do not depend on it.</p>
+<p>Two import spellings. The platform aggregator <code>lib/std/x86_64/&lt;platform&gt;/lib.crl</code> re-exports only <code>option</code>, <code>result</code>, <code>vec</code>, <code>mman</code>, <code>allocator</code>, and <code>intrinsics</code>, so <code>std::vec</code>, <code>std::option</code>, and <code>std::result</code> resolve. <code>std::arr</code> does not; use <code>std::arr</code> or the prelude. Older notes may show <code>std::arr</code>; do not depend on it.</p>
 <p>More plainly: the library is a tree, but a few leaves hang near the root so you need not climb. Writing:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::vec { Vec };
-import(lib) std::option { Option };
-import(lib) std::result { Result };</code></pre></div>
-<p>uses three shortcuts equivalent to <code>std::collections::vec</code>, <code>std::data::option</code>, and <code>std::data::result</code>. This chapter uses full paths where they clarify which branch a type comes from.</p>
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::vec { Vec };
+import std::option { Option };
+import std::result { Result };</code></pre></div>
+<p>uses three shortcuts equivalent to <code>std::vec</code>, <code>std::option</code>, and <code>std::result</code>. This chapter uses full paths where they clarify which branch a type comes from.</p>
 <section><h2 id="s16-0">The Whole Collections Surface at a Glance</h2></section>
-<p>Every module below lives under <code>std::collections</code>; the import column is the exact resolving path. <code>Vec</code>, <code>Arr</code>, <code>Option</code>, and <code>Result</code> also come from the compiler prelude, which loads <code>core::str</code>, <code>std::io::ios</code>, <code>std::text::string</code>, <code>std::option</code>, <code>std::result</code>, <code>std::vec</code>, and <code>std::collections::arr</code> into every unit, so those names need no import. The other container names do.</p>
+<p>Every module below lives under <code>std::collections</code>; the import column is the exact resolving path. <code>Vec</code>, <code>Arr</code>, <code>Option</code>, and <code>Result</code> also come from the compiler prelude, which loads <code>core::str</code>, <code>std::ios</code>, <code>std::string</code>, <code>std::option</code>, <code>std::result</code>, <code>std::vec</code>, and <code>std::arr</code> into every unit, so those names need no import. The other container names do.</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">text</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-text">module (import path)               type               backing structure          order         per-op cost
-std::collections::vec              Vec&lt;T&gt;             growable array (ptr/len/cap) insertion     push,pop,at O(1); insert,remove O(n)
-std::collections::arr              Arr&lt;T, N&gt;          inline fixed array          insertion     all O(1); no heap
-std::collections::map               Map&lt;K, V&gt;          AVL tree                    key order     O(log n)
-std::collections::hashmap           HashMap&lt;K, V&gt;      linear-probing hash table   none          O(1) average
-std::collections::unordered_map     UnorderedMap&lt;K, V&gt; HashMap wrapper             none          O(1) average
-std::collections::set               Set&lt;T&gt;             HashMap&lt;T, bool&gt;            none          O(1) average
-std::collections::queue             Queue&lt;T&gt;           Deque wrapper (one end)     FIFO          O(1) amortised
-std::collections::deque             Deque&lt;T&gt;           growable ring (masked)      both ends     O(1) amortised
-std::collections::ringbuf           RingBuf&lt;T&gt;         fixed ring, overwrite-old   circular      O(1)
-std::collections::priorityqueue     PriorityQueue&lt;T&gt;   binary heap over an array   min-first     O(log n)
-std::collections::linkedlist        LinkedList&lt;T&gt;      doubly linked list          insertion     ends O(1); scan O(n)
-std::collections::tree              Tree&lt;T&gt;            vector-of-children tree      traversal     append child O(1)
-std::collections::trie              Trie               byte-keyed prefix tree      prefix        O(key length)
-std::collections::bitset            Bitset             packed 64-bit words          bit index     test,set,toggle O(1)
-std::collections::cache             Cache&lt;K, V&gt;        hash map + LRU list         recency       O(1) average
-std::collections::iter              free functions over a `Vec&lt;T&gt;`
-std::collections::sort              free functions over a `Vec&lt;T&gt;`
-std::collections::range             IterRange          half-open index bounds      index         O(1)</code></pre></div>
-<p>Three facts hold. Every container is generic and monomorphised (<code>Vec&lt;i32&gt;</code> and <code>Vec&lt;String&gt;</code> share one source, as in <a href="../07-generics-and-comptime/index.html">Chapter 7</a>). No container takes an allocator: all use the process-wide allocator in <code>std::memory::mman</code> (<code>alloc&lt;T&gt;</code>, <code>dealloc&lt;T&gt;</code>, <code>realloc&lt;T&gt;</code>, routing to <code>defaultAllocator</code>), so arenas are separate (16.12). Struct fields have no visibility keyword, so <code>Vec.data</code>, <code>Vec.len</code>, <code>Vec.cap</code>, and <code>MapEntry</code>'s fields are interface.</p>
+std::vec              Vec&lt;T&gt;             growable array (ptr/len/cap) insertion     push,pop,at O(1); insert,remove O(n)
+std::arr              Arr&lt;T, N&gt;          inline fixed array          insertion     all O(1); no heap
+std::map               Map&lt;K, V&gt;          AVL tree                    key order     O(log n)
+std::hashmap           HashMap&lt;K, V&gt;      linear-probing hash table   none          O(1) average
+std::unordered_map     UnorderedMap&lt;K, V&gt; HashMap wrapper             none          O(1) average
+std::set               Set&lt;T&gt;             HashMap&lt;T, bool&gt;            none          O(1) average
+std::queue             Queue&lt;T&gt;           Deque wrapper (one end)     FIFO          O(1) amortised
+std::deque             Deque&lt;T&gt;           growable ring (masked)      both ends     O(1) amortised
+std::ringbuf           RingBuf&lt;T&gt;         fixed ring, overwrite-old   circular      O(1)
+std::priorityqueue     PriorityQueue&lt;T&gt;   binary heap over an array   min-first     O(log n)
+std::linkedlist        LinkedList&lt;T&gt;      doubly linked list          insertion     ends O(1); scan O(n)
+std::tree              Tree&lt;T&gt;            vector-of-children tree      traversal     append child O(1)
+std::trie              Trie               byte-keyed prefix tree      prefix        O(key length)
+std::bitset            Bitset             packed 64-bit words          bit index     test,set,toggle O(1)
+std::cache             Cache&lt;K, V&gt;        hash map + LRU list         recency       O(1) average
+std::iter              free functions over a `Vec&lt;T&gt;`
+std::sort              free functions over a `Vec&lt;T&gt;`
+std::range             IterRange          half-open index bounds      index         O(1)</code></pre></div>
+<p>Three facts hold. Every container is generic and monomorphised (<code>Vec&lt;i32&gt;</code> and <code>Vec&lt;String&gt;</code> share one source, as in <a href="../07-generics-and-comptime/index.html">Chapter 7</a>). No container takes an allocator: all use the process-wide allocator in <code>std::mman</code> (<code>alloc&lt;T&gt;</code>, <code>dealloc&lt;T&gt;</code>, <code>realloc&lt;T&gt;</code>, routing to <code>defaultAllocator</code>), so arenas are separate (16.12). Struct fields have no visibility keyword, so <code>Vec.data</code>, <code>Vec.len</code>, <code>Vec.cap</code>, and <code>MapEntry</code>'s fields are interface.</p>
 <section><h2 id="s16-1">Vec&lt;T&gt;: The Dynamic Array</h2></section>
 <p>Vec&lt;T&gt; is the library's workhorse, and much else is built on or modelled after it.</p>
 <p>You are reading records whose count you do not know. A fixed array cannot hold them; a linked list would hop across the heap and thrash the cache. You want an array that grows itself. That is a Vec.</p>
-<p>Its declaration, quoted from <code>std::collections::vec</code>:</p>
+<p>Its declaration, quoted from <code>std::vec</code>:</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub struct Vec&lt;T&gt; {
     T*    data;
     usize len;
@@ -72,7 +72,7 @@ std::collections::range             IterRange          half-open index bounds   
 <p><code>data</code> points at <code>cap</code> heap slots, <code>len</code> counts live elements, and <code>cap</code> is the allocation's room. Elements occupy <code>data[0]</code> through <code>data[len - 1]</code>; slots from <code>len</code> to <code>cap</code> exist but are not part of the value. Every operation is bookkeeping on these public numbers, which make a Vec a documented data structure.</p>
 <p>A Vec is a stretchy shelf with <code>cap</code> slots and <code>len</code> books. Adding to a full shelf buys a bigger one, copies every book, and discards the old, so <code>push</code> is usually instant but occasionally does real work.</p>
 <p>Create one with <code>new</code>, which allocates nothing, or <code>withCap</code>, which allocates room up front:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::vec { Vec };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::vec { Vec };
 
 Vec&lt;i32&gt; a = Vec&lt;i32&gt;::new();
 Vec&lt;i32&gt; b = Vec&lt;i32&gt;::withCap(1024);</code></pre></div>
@@ -107,13 +107,13 @@ v.clear();                 // len = 0; the allocation is kept</code></pre></div>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">bool sorted = v.isSortedBy(less);          // bool(T, T) less
 v.sortBy(less);                            // in-place quicksort
 i64 where = v.binarySearchBy(key, cmp);    // index, or -1</code></pre></div>
-<p><code>sortBy</code> takes a <code>bool(T, T)</code> "a before b" predicate; <code>binarySearchBy</code> takes an <code>i32(T, T)</code> comparator returning negative, zero, or positive. The generic sort in <code>std::collections::sort</code> and the typed <code>sortI32</code>, <code>sortF64</code>, and <code>sortusize</code> share the idea; see 16.11.</p>
+<p><code>sortBy</code> takes a <code>bool(T, T)</code> "a before b" predicate; <code>binarySearchBy</code> takes an <code>i32(T, T)</code> comparator returning negative, zero, or positive. The generic sort in <code>std::sort</code> and the typed <code>sortI32</code>, <code>sortF64</code>, and <code>sortusize</code> share the idea; see 16.11.</p>
 <p>Capacity management:</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">v.reserve(4096);           // grow capacity to 4096 if it is smaller
 v.reserveExact(4096);      // same effect: no-op if cap is already &gt;= 4096
 v.shrinkToFit();           // shrink the allocation to len
 v.dispose();               // free the backing array now</code></pre></div>
-<p>Call <code>shrinkToFit</code> when a Vec has finished growing and may live long; it releases the slack doubling left behind. <code>dispose</code> frees the array immediately, and <code>drop</code> (via <code>@drop</code>) calls it when the value leaves scope. You rarely call <code>dispose</code> by hand; that is <a href="../11-memory-management/index.html">Chapter 11</a>'s RAII specialised to the container.</p>
+<p>Call <code>shrinkToFit</code> when a Vec has finished growing and may live long; it releases the slack doubling left behind. <code>dispose</code> frees the array immediately, and <code>drop</code> (via <code>drop</code>) calls it when the value leaves scope. You rarely call <code>dispose</code> by hand; that is <a href="../11-memory-management/index.html">Chapter 11</a>'s RAII specialised to the container.</p>
 <p>The two reserve methods are the same function in the shipped source: both return if capacity suffices, otherwise <code>realloc</code> once to the requested size. Doubling belongs to <code>push</code> alone (<code>reserve(cap * 2)</code> when full, <code>reserve(4)</code> on the first push). The names differ by intent, not implementation.</p>
 <p>Membership and end methods:</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">bool here = v.contains(30);    // linear scan, equality on T
@@ -131,8 +131,8 @@ for (i32 value : v) {
 }</code></pre></div>
 <p>Range-for is the idiomatic read: each element once, in order, with the index hidden. Use the indexed form only when you need the index.</p>
 <p>A complete program that builds a Vec and sums it:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::io::ios { println };
-import(lib) std::vec { Vec };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::ios { println };
+import std::vec { Vec };
 
 void main() {
     Vec&lt;i32&gt; scores = Vec&lt;i32&gt;::new();
@@ -147,7 +147,7 @@ void main() {
 <p>Almost every real program keeps an unknown-length list: file lines, players, query results. Vec grows to hold them.</p>
 <section><h2 id="s16-2">Arr&lt;T, N&gt;: Fixed Size, Inline Storage</h2></section>
 <p><code>Arr&lt;T, N&gt;</code> is Vec's fixed-size sibling: the length is part of the type, known at compile time, and storage is inline rather than behind a pointer.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::collections::arr { Arr };   // note: &quot;std::arr&quot; does not resolve; the prelude also provides Arr
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::arr { Arr };   // note: &quot;std::arr&quot; does not resolve; the prelude also provides Arr
 Arr&lt;i32, 4&gt; location = Arr&lt;i32, 4&gt; { 1, 2, 3, 4 };</code></pre></div>
 <p>The declaration, the smallest container in the library:</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub struct Arr&lt;T, N&gt; {
@@ -173,7 +173,7 @@ location.copyFrom(buf);        // copy every element in</code></pre></div>
     bool failed;
 }</code></pre></div>
 <p>The map cannot compare arbitrary keys, so it is handed an <code>i32(K, K)</code> comparator at construction, returning negative, zero, or positive as <code>qsort</code> and <code>strcmp</code> do:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::collections::map { Map };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::map { Map };
 
 i32 cmpStr(str a, str b) { return a.compare(b); }
 
@@ -216,7 +216,7 @@ ages.each(printAge);</code></pre></div>
     bool(K, K) eqFn;
 }</code></pre></div>
 <p>Hashing needs two functions a generic container cannot invent: a hash and an equality test. You supply both, deciding what "the same key" means:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::collections::hashmap { HashMap };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::hashmap { HashMap };
 
 usize hashStr(str k) {
     usize h = 5381;
@@ -235,8 +235,8 @@ counts.insert(&quot;pear&quot;, 1);</code></pre></div>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">void report(str key, i32 value) { println(&quot;{}: {}&quot;, key, value); }
 counts.each(report);</code></pre></div>
 <p><code>eachEntry</code>'s pointer is the hook for keys or values that own memory. <code>remove</code> discards the entry; <code>removeEntry</code> returns it by value (<code>Option&lt;HashMapEntry&lt;K, V&gt;&gt;</code>) so the caller can dispose of owned data first. Backward-shift deletion keeps probing chains intact, so insertion need not distinguish "empty" from "deleted."</p>
-<p><code>UnorderedMap&lt;K, V&gt;</code> states in the type that iteration order is not promised. It forwards every HashMap operation, so nobody can depend on an unguaranteed order. It adds <code>isEmpty</code> (<code>inner.count() == 0</code>) and its own <code>@drop</code>. Methods: <code>new</code>, <code>dispose</code>, <code>count</code>, <code>isEmpty</code>, <code>insert</code>, <code>get</code>, <code>getPtr</code>, <code>contains</code>, <code>remove</code>, <code>clear</code>, <code>keys</code>, <code>values</code>, <code>each</code>. <code>eachEntry</code> and <code>removeEntry</code> exist only on <code>HashMap</code>.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::collections::unordered_map { UnorderedMap };
+<p><code>UnorderedMap&lt;K, V&gt;</code> states in the type that iteration order is not promised. It forwards every HashMap operation, so nobody can depend on an unguaranteed order. It adds <code>isEmpty</code> (<code>inner.count() == 0</code>) and its own <code>drop</code>. Methods: <code>new</code>, <code>dispose</code>, <code>count</code>, <code>isEmpty</code>, <code>insert</code>, <code>get</code>, <code>getPtr</code>, <code>contains</code>, <code>remove</code>, <code>clear</code>, <code>keys</code>, <code>values</code>, <code>each</code>. <code>eachEntry</code> and <code>removeEntry</code> exist only on <code>HashMap</code>.</p>
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::unordered_map { UnorderedMap };
 UnorderedMap&lt;str, i32&gt; cache = UnorderedMap&lt;str, i32&gt;::new(hashStr, eqStr);</code></pre></div>
 <p>The three-map split reflects a principle: when behaviours differ, they are two types with two names, not one type with a flag. A flag would let a caller depend on an order HashMap never promised; two types make the promise explicit in every signature.</p>
 <section><h2 id="s16-5">Set&lt;T&gt;</h2></section>
@@ -247,7 +247,7 @@ UnorderedMap&lt;str, i32&gt; cache = UnorderedMap&lt;str, i32&gt;::new(hashStr, 
     bool(T, T) eqFn;
 }
 
-import(lib) std::collections::set { Set };
+import std::set { Set };
 
 Set&lt;str&gt; seen = Set&lt;str&gt;::new(hashStr, eqStr);
 seen.insert(&quot;apple&quot;);
@@ -283,7 +283,7 @@ words.each(printStr);</code></pre></div>
     deque::Deque&lt;T&gt; inner;
 }
 
-import(lib) std::collections::queue { Queue };
+import std::queue { Queue };
 
 Queue&lt;i32&gt; q = Queue&lt;i32&gt;::new();
 q.enqueue(1);
@@ -298,7 +298,7 @@ q.clear();</code></pre></div>
 <p>A Queue is a checkout line: first in, first served, add at the back, take from the front. <code>Deque&lt;T&gt;</code> has a second door, so you can join or leave at either end. <code>RingBuf&lt;T&gt;</code> is a fixed-size circular conveyor that knocks off the oldest item when full, the shape for "the last N readings."</p>
 <p>Do not use a <code>Vec</code> as a queue by calling <code>removeAt(0)</code>: each removal slides every remaining element down, O(n) where a Queue is O(1). Use the container whose name says "queue."</p>
 <p><code>Deque&lt;T&gt;</code> is a growable ring supporting both ends, the structure for a work list that grows at both ends and for a sliding window:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::collections::deque { Deque };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::deque { Deque };
 
 Deque&lt;i32&gt; d = Deque&lt;i32&gt;::new();
 d.pushBack(2);
@@ -308,7 +308,7 @@ i32 right = d.popBack();       // 2
 i32 at    = d.at(0);           // random access by logical index
 d.set(0, 9);</code></pre></div>
 <p><code>RingBuf&lt;T&gt;</code> is a fixed-capacity ring with wrapping head and tail indices. It never allocates after construction, and when full, pushing overwrites the oldest element, ideal for a logging buffer or recent-history window:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::collections::ringbuf { RingBuf };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::ringbuf { RingBuf };
 
 RingBuf&lt;f64&gt; samples = RingBuf&lt;f64&gt;::new(1024);
 samples.push(sample);          // overwrites the oldest once full
@@ -317,7 +317,7 @@ usize held = samples.count();
 bool full  = samples.isFull();
 f64 oldest = samples.front();
 f64 newest = samples.back();</code></pre></div>
-<p>The method sets are small. <code>Queue&lt;T&gt;</code>: <code>new</code>, <code>dispose</code>, <code>count</code>, <code>isEmpty</code>, <code>enqueue</code>, <code>dequeue</code>, <code>peek</code>, <code>clear</code>, plus <code>@drop</code>. <code>Deque&lt;T&gt;</code>: <code>new</code>, <code>dispose</code>, <code>count</code>, <code>isEmpty</code>, <code>capacity</code>, <code>pushFront</code>, <code>pushBack</code>, <code>popFront</code>, <code>popBack</code>, <code>front</code>, <code>back</code>, <code>at</code>, <code>set</code>, <code>clear</code>, plus <code>@drop</code>. <code>RingBuf&lt;T&gt;</code>: <code>new</code>, <code>dispose</code>, <code>count</code>, <code>isEmpty</code>, <code>isFull</code>, <code>capacity</code>, <code>push</code>, <code>pop</code>, <code>front</code>, <code>back</code>, <code>at</code>, <code>clear</code>, plus <code>@drop</code>.</p>
+<p>The method sets are small. <code>Queue&lt;T&gt;</code>: <code>new</code>, <code>dispose</code>, <code>count</code>, <code>isEmpty</code>, <code>enqueue</code>, <code>dequeue</code>, <code>peek</code>, <code>clear</code>, plus <code>drop</code>. <code>Deque&lt;T&gt;</code>: <code>new</code>, <code>dispose</code>, <code>count</code>, <code>isEmpty</code>, <code>capacity</code>, <code>pushFront</code>, <code>pushBack</code>, <code>popFront</code>, <code>popBack</code>, <code>front</code>, <code>back</code>, <code>at</code>, <code>set</code>, <code>clear</code>, plus <code>drop</code>. <code>RingBuf&lt;T&gt;</code>: <code>new</code>, <code>dispose</code>, <code>count</code>, <code>isEmpty</code>, <code>isFull</code>, <code>capacity</code>, <code>push</code>, <code>pop</code>, <code>front</code>, <code>back</code>, <code>at</code>, <code>clear</code>, plus <code>drop</code>.</p>
 <p><code>Deque</code> reserves one slot to distinguish full from empty: <code>Deque::new()</code> allocates 8 but <code>capacity()</code> reports 7, and <code>_grow</code> runs when <code>count() &gt;= cap - 1</code>. <code>Deque</code> mask-indexes a power-of-two array; <code>RingBuf</code> uses <code>% cap</code>, so <code>new(1024)</code> and <code>new(1000)</code> are legal, and <code>new(0)</code> asserts. <code>clear</code> resets head/tail but abandons element slots, which matters for owning types (16.12). <code>popFront</code>, <code>popBack</code>, <code>dequeue</code>, <code>pop</code>, <code>front</code>, <code>back</code>, <code>at</code>, and <code>set</code> carry <code>@assert</code> guards.</p>
 <p>The overlap is intentional: Queue is the simplest one-ended interface, Deque adds the other end, RingBuf adds a size bound and no-allocation guarantee. Pick the one whose constraints you need, so the type documents the constraint.</p>
 <section><h2 id="s16-7">PriorityQueue&lt;T&gt;</h2></section>
@@ -329,7 +329,7 @@ f64 newest = samples.back();</code></pre></div>
     bool(T, T) less;
 }
 
-import(lib) std::collections::priorityqueue { PriorityQueue };
+import std::priorityqueue { PriorityQueue };
 
 bool lessI32(i32 a, i32 b) { return a &lt; b; }
 
@@ -340,10 +340,10 @@ pq.push(3);
 i32 min = pq.pop();            // 1
 i32 peeked = pq.peek();        // the next one out, without removing</code></pre></div>
 <p>The comparator is <code>bool(T, T) less</code>, "is a strictly before b?", the same shape Vec's <code>sortBy</code> uses. For a max-heap, pass <code>bool greaterI32(i32 a, i32 b) { return a &gt; b; }</code>. Priority queues drive Dijkstra's algorithm, event simulation, and scheduling; we use one for ranking below.</p>
-<p>A flat binary heap: children of <code>i</code> are <code>2*i + 1</code> and <code>2*i + 2</code>, the parent <code>(i - 1) / 2</code>. <code>push</code> appends and sifts up; <code>pop</code> moves the last element to the root and sifts down. The array starts at 16 and doubles in <code>_grow</code>. Methods: <code>new</code>, <code>dispose</code>, <code>count</code>, <code>isEmpty</code>, <code>push</code>, <code>pop</code>, <code>peek</code>, <code>clear</code>, plus <code>@drop</code>. <code>peek</code> and <code>pop</code> assert on emptiness. No <code>decreaseKey</code> or arbitrary <code>remove</code>: decrease-key uses lazy deletion (push a duplicate, discard stale pops). <code>clear</code> resets <code>len</code> and keeps the array.</p>
+<p>A flat binary heap: children of <code>i</code> are <code>2*i + 1</code> and <code>2*i + 2</code>, the parent <code>(i - 1) / 2</code>. <code>push</code> appends and sifts up; <code>pop</code> moves the last element to the root and sifts down. The array starts at 16 and doubles in <code>_grow</code>. Methods: <code>new</code>, <code>dispose</code>, <code>count</code>, <code>isEmpty</code>, <code>push</code>, <code>pop</code>, <code>peek</code>, <code>clear</code>, plus <code>drop</code>. <code>peek</code> and <code>pop</code> assert on emptiness. No <code>decreaseKey</code> or arbitrary <code>remove</code>: decrease-key uses lazy deletion (push a duplicate, discard stale pops). <code>clear</code> resets <code>len</code> and keeps the array.</p>
 <section><h2 id="s16-8">LinkedList&lt;T&gt;</h2></section>
 <p>A linked list is a chain of nodes. Use it sparingly: arrays usually win on cache locality, but a list wins for O(1) insertion/removal given a cursor and expresses intrusive pointer-linked structures.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::collections::linkedlist { LinkedList };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::linkedlist { LinkedList };
 
 LinkedList&lt;i32&gt; l = LinkedList&lt;i32&gt;::new();
 l.pushBack(1);
@@ -361,7 +361,7 @@ l.each(printI32);</code></pre></div>
     ListNode&lt;T&gt;* prev;
     ListNode&lt;T&gt;* next;
 }</code></pre></div>
-<p>The method set: <code>new</code>, <code>dispose</code>, <code>count</code>, <code>isEmpty</code>, <code>pushFront</code>, <code>pushBack</code>, <code>popFront</code>, <code>popBack</code>, <code>front</code>, <code>back</code>, <code>insertAfter</code>, <code>remove</code>, <code>each</code>, plus <code>@drop</code>. <code>insertAfter(null, val)</code> appends at the front, and <code>remove(null)</code> does nothing. Every push allocates one node, so memory tracks <code>len</code> exactly, and there is no <code>at</code>: random access means walking <code>each</code> and counting. End operations assert on emptiness.</p>
+<p>The method set: <code>new</code>, <code>dispose</code>, <code>count</code>, <code>isEmpty</code>, <code>pushFront</code>, <code>pushBack</code>, <code>popFront</code>, <code>popBack</code>, <code>front</code>, <code>back</code>, <code>insertAfter</code>, <code>remove</code>, <code>each</code>, plus <code>drop</code>. <code>insertAfter(null, val)</code> appends at the front, and <code>remove(null)</code> does nothing. Every push allocates one node, so memory tracks <code>len</code> exactly, and there is no <code>at</code>: random access means walking <code>each</code> and counting. End operations assert on emptiness.</p>
 <p>The library provides it because some interfaces and designs genuinely want it; it is not the default list. The default is Vec.</p>
 <section><h2 id="s16-9">Tree and Trie</h2></section>
 <p>Two specialised structures round out the collection family.</p>
@@ -375,7 +375,7 @@ pub struct Tree&lt;T&gt; {
     TreeNode&lt;T&gt;* root;
 }
 
-import(lib) std::collections::tree { Tree };
+import std::tree { Tree };
 
 Tree&lt;str&gt; root = Tree&lt;str&gt;::new();
 TreeNode&lt;str&gt;* r = root.setRoot(&quot;root&quot;);
@@ -389,9 +389,9 @@ root.postOrder(printNodeValue);    // depth-first, children first
 usize d = root.depth(r);
 usize total = root.size();
 Vec&lt;str&gt; flat = root.toVec();</code></pre></div>
-<p>Because a Tree is not a Vec, iteration uses <code>preOrder</code> and <code>postOrder</code>, taking a <code>void(T)</code> function. Methods: <code>new</code>, <code>dispose</code>, <code>isEmpty</code>, <code>setRoot</code>, <code>addChild</code>, <code>childCount</code>, <code>childAt</code>, <code>removeChild</code>, <code>preOrder</code>, <code>postOrder</code>, <code>depth</code>, <code>size</code>, <code>toVec</code>, plus <code>@drop</code>. <code>setRoot</code> on an existing tree disposes the old tree; <code>addChild(null, val)</code> returns <code>null</code>; <code>removeChild(parent, i)</code> disposes the child's subtree; <code>childAt</code> returns an <code>Option</code>. <code>depth(node)</code> is subtree height (leaf 1, null 0), <code>size()</code> counts every node, and <code>toVec</code> is pre-order. <code>Tree</code> never drops <code>T</code>: dispose frees nodes and child arrays; the caller frees values.</p>
+<p>Because a Tree is not a Vec, iteration uses <code>preOrder</code> and <code>postOrder</code>, taking a <code>void(T)</code> function. Methods: <code>new</code>, <code>dispose</code>, <code>isEmpty</code>, <code>setRoot</code>, <code>addChild</code>, <code>childCount</code>, <code>childAt</code>, <code>removeChild</code>, <code>preOrder</code>, <code>postOrder</code>, <code>depth</code>, <code>size</code>, <code>toVec</code>, plus <code>drop</code>. <code>setRoot</code> on an existing tree disposes the old tree; <code>addChild(null, val)</code> returns <code>null</code>; <code>removeChild(parent, i)</code> disposes the child's subtree; <code>childAt</code> returns an <code>Option</code>. <code>depth(node)</code> is subtree height (leaf 1, null 0), <code>size()</code> counts every node, and <code>toVec</code> is pre-order. <code>Tree</code> never drops <code>T</code>: dispose frees nodes and child arrays; the caller frees values.</p>
 <p><code>Trie</code> is a prefix tree keyed on string bytes, ideal for autocomplete, dictionaries, and routing, where the query is "all keys with this prefix":</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::collections::trie { Trie };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::trie { Trie };
 
 Trie dict = Trie::new();
 dict.insert(&quot;car&quot;);
@@ -402,11 +402,11 @@ if (dict.contains(&quot;car&quot;)) { ... }
 if (dict.startsWith(&quot;ca&quot;)) { ... }
 bool removed = dict.remove(&quot;cart&quot;);
 dict.each(printWord);</code></pre></div>
-<p>A trie stores keys, not payloads, so <code>insert</code> takes only the key; use a companion Map for values. Methods: <code>new</code>, <code>dispose</code>, <code>size</code>, <code>isEmpty</code>, <code>insert</code>, <code>contains</code>, <code>startsWith</code>, <code>remove</code>, <code>each</code>, plus <code>@drop</code>. Each <code>TrieNode</code> holds <code>TrieNode* children[256]</code> and <code>bool isEnd</code>; keys are walked byte by byte, so a multi-byte UTF-8 character is several edges. <code>contains</code> requires the walk to end on an <code>isEnd</code> node, unlike <code>startsWith</code>. <code>remove</code> clears the end marker and prunes empty branches. <code>size()</code> is the key count.</p>
+<p>A trie stores keys, not payloads, so <code>insert</code> takes only the key; use a companion Map for values. Methods: <code>new</code>, <code>dispose</code>, <code>size</code>, <code>isEmpty</code>, <code>insert</code>, <code>contains</code>, <code>startsWith</code>, <code>remove</code>, <code>each</code>, plus <code>drop</code>. Each <code>TrieNode</code> holds <code>TrieNode* children[256]</code> and <code>bool isEnd</code>; keys are walked byte by byte, so a multi-byte UTF-8 character is several edges. <code>contains</code> requires the walk to end on an <code>isEnd</code> node, unlike <code>startsWith</code>. <code>remove</code> clears the end marker and prunes empty branches. <code>size()</code> is the key count.</p>
 <p>One subtlety: <code>each</code> uses a scratch byte buffer sized to the deepest key and builds callback arguments with <code>str::fromParts(buf, depth)</code>. Each string views that buffer, so it is valid only during the callback; copy it (for example with <code>String::from</code>) to keep it. Children are visited 0..255, so <code>each</code> yields ascending byte order, lexicographic for ASCII.</p>
 <section><h2 id="s16-10">Bitset and Cache</h2></section>
 <p><code>Bitset</code> is a fixed-width set of bits packed into 64-bit words, right for a dense set of small non-negative integers, visited graph nodes, or feature flags, where a <code>Set&lt;usize&gt;</code> would spend 64 bits per bit.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::collections::bitset { Bitset };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::bitset { Bitset };
 
 Bitset visited = Bitset::new(256);
 visited.set(42);
@@ -425,9 +425,9 @@ visited.xor(&amp;other);
 visited.not();
 visited.setAll();
 visited.clearAll();</code></pre></div>
-<p>Methods: <code>new</code>, <code>dispose</code>, <code>count</code>, <code>wordCount</code>, <code>set</code>, <code>clear</code>, <code>toggle</code>, <code>test</code>, <code>setAll</code>, <code>clearAll</code>, <code>countOnes</code>, <code>countZeros</code>, <code>hasAny</code>, <code>none</code>, <code>all</code>, <code>and</code>, <code>or</code>, <code>xor</code>, <code>not</code>, plus <code>@drop</code>. <code>count()</code> returns <code>numBits</code>, the construction width, not <code>countOnes()</code>. <code>wordCount()</code> is <code>ceil(numBits / 64)</code>. <code>set</code>, <code>clear</code>, <code>toggle</code>, and <code>test</code> assert <code>bit &lt; numBits</code>. <code>and</code>, <code>or</code>, <code>xor</code>, and <code>not</code> mutate in place; the first three assert equal widths. Unused high bits are masked, so <code>all()</code> requires every <code>numBits</code> bit. There is no <code>get</code> alias, and a Bitset cannot grow.</p>
+<p>Methods: <code>new</code>, <code>dispose</code>, <code>count</code>, <code>wordCount</code>, <code>set</code>, <code>clear</code>, <code>toggle</code>, <code>test</code>, <code>setAll</code>, <code>clearAll</code>, <code>countOnes</code>, <code>countZeros</code>, <code>hasAny</code>, <code>none</code>, <code>all</code>, <code>and</code>, <code>or</code>, <code>xor</code>, <code>not</code>, plus <code>drop</code>. <code>count()</code> returns <code>numBits</code>, the construction width, not <code>countOnes()</code>. <code>wordCount()</code> is <code>ceil(numBits / 64)</code>. <code>set</code>, <code>clear</code>, <code>toggle</code>, and <code>test</code> assert <code>bit &lt; numBits</code>. <code>and</code>, <code>or</code>, <code>xor</code>, and <code>not</code> mutate in place; the first three assert equal widths. Unused high bits are masked, so <code>all()</code> requires every <code>numBits</code> bit. There is no <code>get</code> alias, and a Bitset cannot grow.</p>
 <p><code>Cache&lt;K, V&gt;</code> is a bounded, eviction-aware map for when a map must not grow without limit. The policy is true LRU: a hit moves the entry to the most-recently-used end; a full cache drops the coldest. It takes a maximum, hash, and equality:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::collections::cache { Cache };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::cache { Cache };
 
 Cache&lt;str, Page&gt; pages = Cache&lt;str, Page&gt;::new(128, hashStr, eqStr);
 
@@ -438,19 +438,19 @@ bool here = pages.contains(url);
 pages.remove(url);
 pages.each(visitPage);
 pages.resize(256);</code></pre></div>
-<p>The structure is a <code>HashMap&lt;K, CacheEntry&lt;K, V&gt;*&gt;</code> plus a doubly-linked recency list (<code>head</code> most recent, <code>tail</code> least recent). Methods: <code>new</code>, <code>dispose</code>, <code>count</code>, <code>maxSizeValue</code>, <code>insert</code>, <code>get</code>, <code>getPtr</code>, <code>contains</code>, <code>remove</code>, <code>clear</code>, <code>each</code>, <code>resize</code>, plus <code>@drop</code>. There is no <code>isEmpty</code>; use <code>count() == 0</code>. <code>new</code> clamps a non-positive maximum to 64 and <code>resize</code> to at least 1. <code>insert</code> adds at the head and evicts from the tail while <code>count() &gt; maxSize</code>. <code>get</code> and <code>getPtr</code> move a hit to the head; <code>contains</code> does not. <code>each</code> walks most recent first. <code>dispose</code> and <code>_evict</code> free entries, not keys or values.</p>
+<p>The structure is a <code>HashMap&lt;K, CacheEntry&lt;K, V&gt;*&gt;</code> plus a doubly-linked recency list (<code>head</code> most recent, <code>tail</code> least recent). Methods: <code>new</code>, <code>dispose</code>, <code>count</code>, <code>maxSizeValue</code>, <code>insert</code>, <code>get</code>, <code>getPtr</code>, <code>contains</code>, <code>remove</code>, <code>clear</code>, <code>each</code>, <code>resize</code>, plus <code>drop</code>. There is no <code>isEmpty</code>; use <code>count() == 0</code>. <code>new</code> clamps a non-positive maximum to 64 and <code>resize</code> to at least 1. <code>insert</code> adds at the head and evicts from the tail while <code>count() &gt; maxSize</code>. <code>get</code> and <code>getPtr</code> move a hit to the head; <code>contains</code> does not. <code>each</code> walks most recent first. <code>dispose</code> and <code>_evict</code> free entries, not keys or values.</p>
 <p>We use the standard-library LRU cache in the second worked example.</p>
 <section><h2 id="s16-11">Iteration, iter, and sort</h2></section>
 <p>Three utilities cut across every container, the first being the <code>@iter</code> protocol that drives the ranged for of <a href="../04-control-flow/index.html">Chapter 4</a>.</p>
-<p>Iteration is index based. A container opts in by providing <code>count()</code>, <code>at(usize i)</code>, and, for bounded loops, <code>IterRange range(usize start, usize end)</code> in an <code>@iter</code> extend block. The ranged for asks <code>count()</code> once, then <code>at(i)</code> per index. The types that opt in are <code>Vec</code>, <code>Arr</code>, <code>Deque</code>, <code>RingBuf</code>, <code>Queue</code>, <code>LinkedList</code>, <code>PriorityQueue</code>, and <code>Bitset</code>; the associative containers (<code>Map</code>, <code>HashMap</code>, <code>Set</code>, <code>Tree</code>, <code>Trie</code>, <code>Cache</code>, <code>UnorderedMap</code>) do not, having no single canonical indexed order, and are walked with <code>each()</code>. <code>IterRange</code>, with fields <code>start</code> and <code>end</code>, lives in <code>std::collections::range</code>:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::collections::range { IterRange };
+<p>Iteration is index based. A container opts in by providing <code>count()</code>, <code>at(usize i)</code>, and, for bounded loops, <code>IterRange range(usize start, usize end)</code> in an <code>@iter</code> extend block. The ranged for asks <code>count()</code> once, then <code>at(i)</code> per index. The types that opt in are <code>Vec</code>, <code>Arr</code>, <code>Deque</code>, <code>RingBuf</code>, <code>Queue</code>, <code>LinkedList</code>, <code>PriorityQueue</code>, and <code>Bitset</code>; the associative containers (<code>Map</code>, <code>HashMap</code>, <code>Set</code>, <code>Tree</code>, <code>Trie</code>, <code>Cache</code>, <code>UnorderedMap</code>) do not, having no single canonical indexed order, and are walked with <code>each()</code>. <code>IterRange</code>, with fields <code>start</code> and <code>end</code>, lives in <code>std::range</code>:</p>
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::range { IterRange };
 
 for (var x : v)             { ... }   // whole vector
 for (var x : v(1, 3))       { ... }   // indexes 1 and 2, half-open
 for (var x : v.range(1, 3)) { ... }   // the same, method spelling</code></pre></div>
 <p>The bounded form clamps its bounds to <code>count()</code> and treats <code>end &lt; start</code> as an empty loop, so a runtime range never indexes out of bounds. The loop variable is a copy; use an index loop with <code>atPtr()</code> to write through it.</p>
-<p><code>std::collections::sort</code> implements ordering on Vecs, with typed entry points and a generic one:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::collections::sort {
+<p><code>std::sort</code> implements ordering on Vecs, with typed entry points and a generic one:</p>
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::sort {
     sortI32, sortF64, sortusize,
     sortBy, isSortedI32, binarySearchI32,
     binarySearchBy, reverse
@@ -465,8 +465,8 @@ isize idx = binarySearchI32(&amp;v, 2);     // index, or -1</code></pre></div>
 <p>For other element types, <code>sortBy</code> takes a "less than" predicate and <code>binarySearchBy</code> takes a three-way comparator:</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">sortBy(&amp;v, lessSomeType);
 isize where = binarySearchBy(&amp;v, key, cmpSomeType);</code></pre></div>
-<p><code>std::collections::iter</code> provides adaptors that make bulk operations read as transformations rather than loops. Each takes a Vec pointer and a function, returning a new Vec or a folded value:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::collections::iter {
+<p><code>std::iter</code> provides adaptors that make bulk operations read as transformations rather than loops. Each takes a Vec pointer and a function, returning a new Vec or a folded value:</p>
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::iter {
     map, filter, reduce, forEach, find, findIndex,
     hasAny, all, take, skip, slice, zip,
     countIf, minBy, maxBy, unique, flatten,
@@ -489,10 +489,10 @@ f64 avg          = average(&amp;f64v);</code></pre></div>
 <p><code>sort</code> is median-of-three quicksort, as <code>Vec::sortBy</code> uses. <code>sortI32</code>, <code>sortusize</code>, <code>sortF64</code>, <code>sortBy</code>, and <code>reverse</code> mutate in place and take a non-const <code>Vec&lt;T&gt;*</code>; <code>isSortedI32</code>, <code>isSortedusize</code>, <code>isSortedBy</code>, <code>binarySearchI32</code>, <code>binarySearchusize</code>, and <code>binarySearchBy</code> take <code>const Vec&lt;T&gt;*</code>. Typed sorts use <code>&lt;</code>, so <code>sortF64</code> inherits <code>NaN</code> behaviour. <code>binarySearchBy</code> takes a three-way comparator; searches return <code>isize</code> or <code>-1</code>, not an insertion point. Neither <code>iter</code> nor <code>sort</code> is an <code>@iter</code> adapter: the helpers in <code>iter</code> take a <code>Vec&lt;T&gt;</code> pointer, so use the ranged for when iterating another collection.</p>
 <section><h2 id="s16-12">Ownership, Allocation, and Who Frees What</h2></section>
 <p>Two questions hide under "ownership." First, who frees the container's own storage. Second, who frees what the elements point at. Getting the first right and the second wrong is the most common leak with these types.</p>
-<p>Every allocating container uses the process-wide allocator in <code>std::memory::mman</code>: <code>alloc&lt;T&gt;</code>, <code>dealloc&lt;T&gt;</code>, <code>realloc&lt;T&gt;</code>, forwarding to <code>defaultAllocator</code>. There is no allocator parameter, per-container policy, or arena field. <code>dispose()</code> frees exactly the container's backing storage and nothing else:</p>
+<p>Every allocating container uses the process-wide allocator in <code>std::mman</code>: <code>alloc&lt;T&gt;</code>, <code>dealloc&lt;T&gt;</code>, <code>realloc&lt;T&gt;</code>, forwarding to <code>defaultAllocator</code>. There is no allocator parameter, per-container policy, or arena field. <code>dispose()</code> frees exactly the container's backing storage and nothing else:</p>
 <ul><li>Vec&lt;T&gt; deallocates its element array (never touching the elements).</li><li>Arr&lt;T, N&gt; owns inline storage; it has no dispose and nothing to free.</li><li>Map&lt;K, V&gt; walks the tree and frees each MapEntry node.</li><li>HashMap&lt;K, V&gt; deallocates its entries array.</li><li>UnorderedMap forwards to its inner HashMap; Set&lt;T&gt; to its HashMap&lt;T, bool&gt;.</li><li>Deque, Queue, RingBuf, and PriorityQueue deallocate their backing arrays.</li><li>LinkedList frees each ListNode.</li><li>Tree frees each TreeNode and each node's child Vec (the arrays only), walking children before parents.</li><li>Trie frees each TrieNode; Bitset deallocates its word array.</li><li>Cache frees each CacheEntry and disposes its inner HashMap.</li></ul>
-<p>None of those disposals calls an element destructor. <code>Vec&lt;String&gt;::dispose</code> frees the <code>String</code> headers but not their character buffers; <code>Map&lt;str, String&gt;::dispose</code> leaks every value; <code>Cache&lt;str, Page&gt;::dispose</code> leaks every <code>Page</code>. There is no cascade because the element type is arbitrary. Every collection file opens with <code>#[[no_drop_all]]</code>, turning off drop-trait auto-RAII (Chapters6, 10, and 11), and the <code>@drop</code> conformances only call <code>dispose</code>.</p>
-<p>For a container of owning values, clean up before disposing, as <code>std::parser::ini</code> does: <code>IniSection</code> holds a <code>HashMap&lt;String, String&gt;</code>, and its dispose frees every key and value before the table.</p>
+<p>None of those disposals calls an element destructor. <code>Vec&lt;String&gt;::dispose</code> frees the <code>String</code> headers but not their character buffers; <code>Map&lt;str, String&gt;::dispose</code> leaks every value; <code>Cache&lt;str, Page&gt;::dispose</code> leaks every <code>Page</code>. There is no cascade because the element type is arbitrary. Every collection file opens with <code>#[[no_drop_all]]</code>, turning off drop-trait auto-RAII (Chapters6, 10, and 11), and the <code>drop</code> conformances only call <code>dispose</code>.</p>
+<p>For a container of owning values, clean up before disposing, as <code>std::ini</code> does: <code>IniSection</code> holds a <code>HashMap&lt;String, String&gt;</code>, and its dispose frees every key and value before the table.</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">void freeEntry(HashMapEntry&lt;String, String&gt;* e) {
     e-&gt;key.free();
     e-&gt;value.free();
@@ -502,25 +502,25 @@ void dispose() {
     self.entries.dispose();              // then free the table&#x27;s storage
 }</code></pre></div>
 <p><code>eachEntry</code> hands you a pointer to the live entry so you can free what it owns while reachable. <code>HashMap::removeEntry</code> returns an entry by value for the same reason. On a <code>Vec&lt;String&gt;</code>, use <code>for (usize i = 0; i &lt; v.count(); i += 1) v.atPtr(i)-&gt;free();</code> before <code>v.dispose()</code>.</p>
-<p>A <code>Vec&lt;T*&gt;</code> owns the pointer array, not the pointees; disposing it frees no <code>T</code>. <code>std::memory</code> offers <code>SmartPtr&lt;T&gt;</code> (<code>init</code>, <code>dispose</code>, <code>get</code>, <code>data</code>, <code>constData</code>, <code>set</code>, <code>isValid</code>, <code>take</code>) and reference-counted <code>SharedPtr&lt;T&gt;</code> (<code>init</code>, <code>dispose</code>, <code>get</code>, <code>data</code>, <code>constData</code>, <code>refCount</code>, <code>isValid</code>), both <code>@drop</code>. The container will not drop elements, so walk it and dispose each smart pointer, or scope the elements. <code>SharedPtr&lt;T&gt;</code> has no <code>retain</code>/<code>clone</code>; copying raises its count, and the last copy frees the object.</p>
+<p>A <code>Vec&lt;T*&gt;</code> owns the pointer array, not the pointees; disposing it frees no <code>T</code>. <code>std::memory</code> offers <code>SmartPtr&lt;T&gt;</code> (<code>init</code>, <code>dispose</code>, <code>get</code>, <code>data</code>, <code>constData</code>, <code>set</code>, <code>isValid</code>, <code>take</code>) and reference-counted <code>SharedPtr&lt;T&gt;</code> (<code>init</code>, <code>dispose</code>, <code>get</code>, <code>data</code>, <code>constData</code>, <code>refCount</code>, <code>isValid</code>), both <code>drop</code>. The container will not drop elements, so walk it and dispose each smart pointer, or scope the elements. <code>SharedPtr&lt;T&gt;</code> has no <code>retain</code>/<code>clone</code>; copying raises its count, and the last copy frees the object.</p>
 <p>Allocation strategy is a separate facility. For an arena reset at once, a pool of same-sized nodes, or a fixed buffer, <code>std::memory</code> provides <code>Allocator</code> (a context pointer plus <code>alloc</code>, <code>free</code>, <code>realloc</code> pointers) and concrete allocators that fill it in:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::memory::mman {
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::mman {
     AllocError, alloc, dealloc, realloc,
     FixedBufferAllocator, StackFallbackAllocator, ArenaAllocator,
     PoolAllocator, ScopeAlloc, LoggingAllocator,
     libcAllocator, miAllocator, cAllocator, pageAllocator, defaultAllocator,
     initDefaultAllocator, ensureDefaultAllocator, deinitDefaultAllocator
 };
-import(lib) std::memory::allocators::allocator { Allocator };  // ctx + alloc/free/realloc fn ptrs
-import(lib) std::memory::pool { Pool };</code></pre></div>
+import std::allocators::allocator { Allocator };  // ctx + alloc/free/realloc fn ptrs
+import std::pool { Pool };</code></pre></div>
 <p><code>Pool&lt;T&gt;</code> is a fixed-size pool for one <code>T</code>. <code>initDefaultAllocator()</code> and <code>deinitDefaultAllocator()</code> set up and tear down the global allocator; <code>ensureDefaultAllocator()</code> is idempotent. Containers use that global allocator, so another strategy means using these types directly; supplying an allocator to a Vec is impossible. See <a href="../11-memory-management/index.html">Chapter 11</a> and Appendix A for <code>AllocError</code>.</p>
 <section><h2 id="s16-13">A Worked Example: Word Frequency</h2></section>
 <p>Count each word and print the ten most frequent. A hashed map counts, its key list fans out, and a priority queue ranks. The word read from a line is a borrowed <code>str</code> that dies with the next line, so the map must own and free its keys (16.12).</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::io::ios { println, readLine };
-import(lib) std::text::strutil { splitVec, trim };
-import(lib) std::collections::hashmap { HashMap, HashMapEntry };
-import(lib) std::collections::priorityqueue { PriorityQueue };
-import(lib) std::text::string { String };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::ios { println, readLine };
+import std::strutil { splitVec, trim };
+import std::hashmap { HashMap, HashMapEntry };
+import std::priorityqueue { PriorityQueue };
+import std::string { String };
 
 // The keys are owned Strings, so hash and compare their bytes (FNV-1a).
 usize hashString(String s) {
@@ -588,8 +588,8 @@ void main() {
 <p>The HashMap accumulates counts and owns each key because each borrowed word was copied into a <code>String</code>. <code>keys</code> gives the distinct words, and the <code>WordCount</code> views are safe because the key buffers outlive the ranking loop. The PriorityQueue orders by comparator, so the top ten are the first ten pops. Since the map does not free keys, <code>eachEntry(freeEntry)</code> releases every buffer before <code>dispose</code> frees the table.</p>
 <section><h2 id="s16-14">A Worked Example: An LRU Page Cache</h2></section>
 <p>The second example uses the Cache container for its intended task, then shows what building it by hand would cost.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::collections::cache { Cache };
-import(lib) std::text::string { String };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::cache { Cache };
+import std::string { String };
 
 usize hashStr(str k) { ... }        // as above
 bool eqStr(str a, str b) { return a.equals(b); }
@@ -610,7 +610,7 @@ Page* fetchPage(str url) {
 <p>Eviction is the container's business: <code>insert</code> removes the least-recently-used entry if full; <code>get</code> and <code>getPtr</code> move a hit to the hot end. A hand-rolled version is thirty lines with the classic bug of not moving an element on a get, visible only under load. The library fixes it once.</p>
 <p>Two caveats from 16.12. The keys are <code>str</code> views stored as-is; if <code>url</code> points into a caller's buffer, that buffer must outlive the cache. A production version would key on an owned <code>String</code> and free keys with an <code>eachEntry</code> pass. Second, <code>Cache</code> has no eviction callback: <code>_evict</code> frees the <code>CacheEntry</code>, and neither it nor <code>dispose</code> touches key or value, so a <code>Page</code> owning a <code>String</code> leaks on every eviction and at shutdown. Use it with handles or plain data managed elsewhere; with owning values, sweep before <code>dispose</code>.</p>
 <section><h2 id="s16-15">Exercises</h2></section>
-<section class="exercises"><ol class="exercise-list"><li><span class="ex-label">Comprehension</span>To look up by string key and iterate sorted, which map, and what must you supply that HashMap does not? Could you sort HashMap keys instead, and what does each cost?</li><li><span class="ex-label">Comprehension</span>Why are <code>data</code>, <code>len</code>, and <code>cap</code> public rather than hidden? Give one advantage and one risk.</li><li><span class="ex-label">Implementation</span>Given <code>Vec&lt;i32&gt;</code>, return doubled elements with zeros removed using <code>map</code> and <code>filter</code>, then rewrite with an explicit loop and compare.</li><li><span class="ex-label">Containers</span>Build an LRU cache by hand with <code>HashMap</code> and <code>LinkedList</code>, then replace it with <code>Cache</code>. Compare line counts and easy-to-miss operations.</li><li><span class="ex-label">Signatures</span>Write from memory the parameter lists of <code>Map::new</code>, <code>HashMap::new</code>, <code>Set::new</code>, and <code>Cache::new</code>, then check Appendix A. Why one <code>i32(K, K)</code> versus <code>usize(K)</code> and <code>bool(K, K)</code>?</li><li><span class="ex-label">Ownership</span>Declare a <code>Vec&lt;T*&gt;</code> of allocated pointers. Free the Vec, then each pointee: what order is correct, and what breaks otherwise? Rewrite with <code>SmartPtr&lt;T&gt;</code> and explain why the container still does not release them.</li><li><span class="ex-label">Sets</span>Given two <code>Vec&lt;str&gt;</code> of names, compute their intersection as <code>Set&lt;str&gt;</code>. Give the running time, why it beats nested loops, then repeat with <code>Set::difference</code>.</li><li><span class="ex-label">Priority</span>Change the word-frequency program to print the ten least frequent words. What changes, what does not, and what must you watch in the comparator?</li><li><span class="ex-label">Between</span>A circular audio-sample buffer is written fast, read slower, and must never allocate. Which container, why not Deque, and what happens when it fills?</li><li><span class="ex-label">Bitset</span>Represent a 512-node graph's adjacency as <code>Bitset</code>. How much storage does this save over <code>Set&lt;usize&gt;</code> or <code>Vec&lt;bool&gt;</code>? Use <code>and</code>, <code>or</code>, and <code>countOnes</code> to count common neighbours.</li><li><span class="ex-label">Trie</span>Build a <code>Trie</code> of a few hundred words and count stored words with a given prefix. (Hint: <code>startsWith</code> gives presence; counting needs an <code>each</code> pass into a <code>Vec&lt;str&gt;</code>.)</li><li><span class="ex-label">Meta</span>The library has Map, HashMap, and UnorderedMap, plus Queue, Deque, and RingBuf. Argue for and against this proliferation. Where is the line between a useful distinction and a one-time choice?</li><li><span class="ex-label">Ownership</span>A <code>HashMap&lt;String, String&gt;</code> goes out of scope and <code>dispose</code> runs. What is freed, what leaks, and what <code>eachEntry</code> pass fixes it? Why cannot <code>dispose</code> do it? (Compare <code>std::parser::ini</code>.)</li><li><span class="ex-label">Allocation</span>A parser allocates thousands of small nodes and frees them at once. Arena or pool, and why? Why not pass that allocator to <code>Vec::new</code>, what instead, and where does <code>#[[no_drop_all]]</code> fit?</li><li><span class="ex-label">Traps</span><code>iter::find</code> returns <code>T()</code> on no match, and <code>Bitset::count</code> returns bit width, not set bits. Explain each, name the method you wanted, and avoid both. What replaces a <code>HashSet</code>, and why?</li><li>Comparing containers. You need O(1) average membership, defined iteration order, and a size bound. Can one container do all three? If not, which combination, and at what cost?</li></ol></section>
+<section class="exercises"><ol class="exercise-list"><li><span class="ex-label">Comprehension</span>To look up by string key and iterate sorted, which map, and what must you supply that HashMap does not? Could you sort HashMap keys instead, and what does each cost?</li><li><span class="ex-label">Comprehension</span>Why are <code>data</code>, <code>len</code>, and <code>cap</code> public rather than hidden? Give one advantage and one risk.</li><li><span class="ex-label">Implementation</span>Given <code>Vec&lt;i32&gt;</code>, return doubled elements with zeros removed using <code>map</code> and <code>filter</code>, then rewrite with an explicit loop and compare.</li><li><span class="ex-label">Containers</span>Build an LRU cache by hand with <code>HashMap</code> and <code>LinkedList</code>, then replace it with <code>Cache</code>. Compare line counts and easy-to-miss operations.</li><li><span class="ex-label">Signatures</span>Write from memory the parameter lists of <code>Map::new</code>, <code>HashMap::new</code>, <code>Set::new</code>, and <code>Cache::new</code>, then check Appendix A. Why one <code>i32(K, K)</code> versus <code>usize(K)</code> and <code>bool(K, K)</code>?</li><li><span class="ex-label">Ownership</span>Declare a <code>Vec&lt;T*&gt;</code> of allocated pointers. Free the Vec, then each pointee: what order is correct, and what breaks otherwise? Rewrite with <code>SmartPtr&lt;T&gt;</code> and explain why the container still does not release them.</li><li><span class="ex-label">Sets</span>Given two <code>Vec&lt;str&gt;</code> of names, compute their intersection as <code>Set&lt;str&gt;</code>. Give the running time, why it beats nested loops, then repeat with <code>Set::difference</code>.</li><li><span class="ex-label">Priority</span>Change the word-frequency program to print the ten least frequent words. What changes, what does not, and what must you watch in the comparator?</li><li><span class="ex-label">Between</span>A circular audio-sample buffer is written fast, read slower, and must never allocate. Which container, why not Deque, and what happens when it fills?</li><li><span class="ex-label">Bitset</span>Represent a 512-node graph's adjacency as <code>Bitset</code>. How much storage does this save over <code>Set&lt;usize&gt;</code> or <code>Vec&lt;bool&gt;</code>? Use <code>and</code>, <code>or</code>, and <code>countOnes</code> to count common neighbours.</li><li><span class="ex-label">Trie</span>Build a <code>Trie</code> of a few hundred words and count stored words with a given prefix. (Hint: <code>startsWith</code> gives presence; counting needs an <code>each</code> pass into a <code>Vec&lt;str&gt;</code>.)</li><li><span class="ex-label">Meta</span>The library has Map, HashMap, and UnorderedMap, plus Queue, Deque, and RingBuf. Argue for and against this proliferation. Where is the line between a useful distinction and a one-time choice?</li><li><span class="ex-label">Ownership</span>A <code>HashMap&lt;String, String&gt;</code> goes out of scope and <code>dispose</code> runs. What is freed, what leaks, and what <code>eachEntry</code> pass fixes it? Why cannot <code>dispose</code> do it? (Compare <code>std::ini</code>.)</li><li><span class="ex-label">Allocation</span>A parser allocates thousands of small nodes and frees them at once. Arena or pool, and why? Why not pass that allocator to <code>Vec::new</code>, what instead, and where does <code>#[[no_drop_all]]</code> fit?</li><li><span class="ex-label">Traps</span><code>iter::find</code> returns <code>T()</code> on no match, and <code>Bitset::count</code> returns bit width, not set bits. Explain each, name the method you wanted, and avoid both. What replaces a <code>HashSet</code>, and why?</li><li>Comparing containers. You need O(1) average membership, defined iteration order, and a size bound. Can one container do all three? If not, which combination, and at what cost?</li></ol></section>
       <nav class="chapter-nav"><a href="../../speed/15-error-handling-option-result-and-failure/index.html">← Previous</a><a href="../../speed/17-text-unicode-formatting-and-parsing/index.html">Next →</a></nav>
     </article>
     <footer class="site-footer">

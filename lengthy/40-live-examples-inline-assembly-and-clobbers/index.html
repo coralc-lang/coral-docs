@@ -33,7 +33,7 @@
 <p>Here is the thing to hold onto for the whole chapter. The assembly template is the easy part. It is a string, and it is emitted verbatim. The part that decides whether the program is correct is the note card you hand the compiler beside it: the outputs, the inputs, the clobbers, and the qualifier. An <code>asm</code> block is a promise the compiler cannot verify. You are telling a tool that reasons about registers and memory what a few instructions it cannot see into will do. When the note card is honest, the code works and stays fast. When it is not, the program is wrong in a way that changes with the optimisation level, appears on one machine and not another, and gives no hint where to look.</p>
 <p>Two honesties before the first example. First, inline assembly is architecture-specific and target-specific. It is the target C compiler that assembles it, not Coral; the template is lowered straight to GNU inline assembly, so <code>%0</code>, <code>"=a"</code>, and <code>%%rsp</code> are the C compiler's spelling, not Coral's. The standard library keeps separate files per platform for exactly this reason, and so should you. The examples below are x86-64 Linux. The lessons about clobbers, constraints, and volatility transfer to any target; the register names and instruction spellings do not. Second, the compiler does not check your note card today. It copies the constraint strings through without interpreting them, and it never inspects the clobber list. A wrong constraint, an unlisted clobbered register, or a missing <code>"memory"</code> is a miscompile the tool will not warn about. The error catalogue reserves E0401, E0402, and E0403 for these mistakes (<a href="../23-diagnostics-and-the-error-catalogue/index.html">Chapter 23</a>), but they are documented intentions, not checks that exist. You are the checker.</p>
 <p class="step-label">A note on the imports</p>
-<p>The examples reach for <code>std::io::ios { println }</code> to print, <code>std::mman { alloc, dealloc }</code> when they need a raw buffer, and <code>std::concurrent::thread { AtomicU64 }</code> when comparing a hand-written atomic to the library's. Each code block repeats the import it needs so that it can be read on its own.</p>
+<p>The examples reach for <code>std::ios { println }</code> to print, <code>std::mman { alloc, dealloc }</code> when they need a raw buffer, and <code>std::thread { AtomicU64 }</code> when comparing a hand-written atomic to the library's. Each code block repeats the import it needs so that it can be read on its own.</p>
 <section><h2 id="s40-1">The Shortest Useful Block: A Compiler Barrier</h2></section>
 <p class="step-label">The problem</p>
 <p>You have two ordinary Coral stores, and their order matters: one must reach memory before the other. In a single thread the compiler is free to reorder stores that do not alias, because nobody in that thread can observe the difference. Across threads, or against a memory-mapped device, somebody can. You need to stop the compiler from moving them past each other, without writing a single instruction of your own.</p>
@@ -54,7 +54,7 @@ void publish(u64* data, u64* ready, u64 value) {
     *ready = 1u;            // the announcement
 }
 
-import(lib) std::io::ios { println };
+import std::ios { println };
 
 void main() {
     u64 data = 0;
@@ -147,7 +147,7 @@ i64 sysWrite(i32 fd, const cchar* buf, usize count) {
     return rawSyscall6(1u, (usize)fd, (usize)buf, count, 0u, 0u, 0u);
 }
 
-import(lib) std::io::ios { println };
+import std::ios { println };
 
 void main() {
     const cchar* msg = C&quot;hello from a raw syscall\n&quot;;
@@ -168,8 +168,8 @@ void main() {
 <p class="step-label">The idea</p>
 <p>Two things protect the block. The <code>volatile</code> qualifier stops the compiler from deleting or duplicating it: a caller that ignores the returned value would otherwise leave a dead <code>asm</code> block, and dead blocks are removed. The <code>"memory"</code> clobber stops the compiler from reordering other memory accesses across it, which is what makes the atomic usable as a fence for the code around it. On the operand side, the cell carries <code>"+m"</code>: the <code>+</code> says the memory is both read and written, so the compiler must reload it rather than reusing a cached copy. The register that both carries the addend in and receives the old value out is a read-write operand, <code>"+r"</code>, or an input tied to the output with a digit constraint, and choosing between those two spellings is the lesson.</p>
 <p>The implementation.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::concurrent::thread { AtomicU64 };
-import(lib) std::io::ios { println };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::thread { AtomicU64 };
+import std::ios { println };
 
 u64 atomicFetchAdd(u64* cell, u64 delta) {
     u64 previous;
@@ -198,7 +198,7 @@ void main() {
 }</code></pre></div>
 <p>The output <code>"=r"(previous)</code> is operand <code>%0</code>; the read-write memory <code>"+m"(*cell)</code> is operand <code>%1</code>. The input <code>"0"(delta)</code> is tied to operand zero, so the addend arrives in the same register that the operation leaves the previous value in. The register is therefore both an input and an output without a separate <code>"+r"</code> operand, and the <code>+</code> on the memory says the cell is read as well as written. The <code>"cc"</code> clobber is there because the operation writes the condition codes, and <code>"memory"</code> orders all other memory around it.</p>
 <p class="step-label">Cost and notes</p>
-<p>One locked instruction, a few tens of cycles, serialising and indivisible. The compiler's cost is the <code>"memory"</code> clobber, which forces reloads around the block; that is exactly what an atomic should force, because the whole reason for the operation is that another thread may have changed memory since the last load. Compare this to <code>std::concurrent::thread::AtomicU64::fetchAdd</code>, which is the same operation with a reviewed note card: the library's version is the one to use in a real program, and this one is here to show you the note card the library wrote.</p>
+<p>One locked instruction, a few tens of cycles, serialising and indivisible. The compiler's cost is the <code>"memory"</code> clobber, which forces reloads around the block; that is exactly what an atomic should force, because the whole reason for the operation is that another thread may have changed memory since the last load. Compare this to <code>std::thread::AtomicU64::fetchAdd</code>, which is the same operation with a reviewed note card: the library's version is the one to use in a real program, and this one is here to show you the note card the library wrote.</p>
 <p class="step-label">Edge cases</p>
 <p>Remove <code>volatile</code> and the block becomes deletable when its result is unused, which is precisely when a lock-free update must still happen. Remove <code>"memory"</code> and the compiler may hoist a load of another location above the block or sink a store below it, defeating the ordering the algorithm relies on. And the <code>+</code> in <code>"+m"</code> is not optional: with a bare <code>"=m"</code> the compiler believes the old cell value is dead and may discard a store that another thread would have observed. Each of these is a real miscompile and each is silent.</p>
 <p class="step-label">Variation</p>
@@ -330,7 +330,7 @@ pub u64 readCycleCounter() {
 }</code></pre></div>
 <p>And the program that uses it, which never sees the assembly:</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import cycles;
-import(lib) std::io::ios { println };
+import std::ios { println };
 
 void main() {
     u64 t0 = readCycleCounter();

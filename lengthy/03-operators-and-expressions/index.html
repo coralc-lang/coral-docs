@@ -50,7 +50,10 @@ u64 cInt = 21;
 u64 fInt = cInt * 9 / 5 + 32;     // 69</code></pre></div>
 <p>The same formula, written twice, gives two different answers: 69.8 and 69. The operations are the same shape, multiply, divide, add, but the first runs on floating-point numbers and keeps the fraction, and the second runs on whole numbers and drops it. Nothing about the symbol tells you which division you get; the types decide, and the types are written in the declaration. The formula you typed is obeyed exactly; the difference comes from knowing what the operations do with each kind of number. That is the chapter's subject, on the table before you.</p>
 <p>Third, the monthly budget. The question is the old one: after rent, food, and transit, is there enough left to meet the savings goal?</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">u64 income  = 3200;
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::ios { println };
+pub void main()
+{
+u64 income  = 3200;
 u64 rent    = 1400;
 u64 food    = 520;
 u64 transit = 210;
@@ -59,7 +62,8 @@ u64 left = income - rent - food - transit;      // 1070
 if (left &gt;= 500)
     println(&quot;goal met: {} left&quot;, left);
 else
-    println(&quot;short this month: {} left&quot;, left);</code></pre></div>
+    println(&quot;short this month: {} left&quot;, left);
+}</code></pre></div>
 <p>Four subtractions and one comparison, placed in the order that matches the sentence "after rent, after food, after transit." The subtractions run left to right, exactly as written: (3200 - 1400) is 1800, minus 520 is 1280, minus 210 is 1070. Write the same operations in another order and you get a different number, (3200 - 1400) - (520 - 210) is 1490, a different budget, so the placement you choose is not decoration; it is the meaning. The comparison asks whether the remaining value is at least the goal, and the program takes one of two paths from the answer. A decision, in the end, is an operation like any other: it compares two values, produces true or false, and the program chooses what to do with that answer.</p>
 <p>Fourth, and this is the classic one: a stopwatch that has measured 8451 seconds since midnight, and needs to report the time as hours, minutes, and seconds.</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">u64 s = 8451;
@@ -68,13 +72,19 @@ u64 m = (s % 3600) / 60;   // 20: whole minutes after the hours
 u64 sec = s % 60;          // 51: seconds after the minutes</code></pre></div>
 <p>Each line peels one unit off the running total. The hour peels off with a division by 3600. The minute needs two operations: the remainder (s % 3600) discards the whole hours, leaving the leftover seconds, and the division by 60 turns that leftover into whole minutes. The seconds are the final remainder by 60. Three lines, four operations, each picking out exactly one piece of the answer, and the pieces combine into the moment: two twenty and fifty-one. No single one of these operations is remarkable; the whole is, because it shows what a bundle of ordinary operations can do. This composition, divide, and take the remainder to isolate one unit, is one of the most repeated patterns in all of programming. It turns up in every ring buffer, every table that wraps around, every time a program must map a large count into a small repeating range.</p>
 <p>Fifth, a smaller decision, the kind embedded in a thousand programs: does this order fit the cart's budget?</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">u64 price = 39;
-u64 count = 12;
-u64 cart = 350;
-if (price * count &lt;= cart)
-    proceed_to_checkout();
-else
-    warn(&quot;over budget&quot;);</code></pre></div>
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">void proceed_to_checkout() {}
+void warn(str msg) {}
+
+pub void main()
+{
+    u64 price = 39;
+    u64 count = 12;
+    u64 cart = 350;
+    if (price * count &lt;= cart)
+        proceed_to_checkout();
+    else
+        warn(&quot;over budget&quot;);
+}</code></pre></div>
 <p>One multiplication, one comparison, one choice. The bundle is three operations, and every one of them is visible, ordinary, and chosen by you: how to compute the order total, how to compare it to the budget, what each outcome means.</p>
 <p>That last point is the one to carry into the chapter. In every example, you decided the operations, not the compiler, not the language, not a framework. You knew what add, subtract, divide, take-remainder, and compare do. You knew the answer you wanted. You combined the operations, in the order and the arrangement that produces the answer. The compiler's only say in the matter is to check that each operation is given values it can actually operate on, that you are not dividing a price by a name, and then to translate your bundle into machine instructions faithfully.</p>
 <p>Everything else in this chapter is the details of the operations: what each one does, on which types, at the edges. The edge cases are where the surprises live, the truncation above, the overflow of section3.5, the division by zero of 3.4, and reading them now is cheaper than discovering them at two in the morning. The bundle is your design; the operations' fixed behaviors are the material you design with. The rest of the chapter goes through each operator family the same way: what it does, what it needs, what its limits are.</p>
@@ -89,11 +99,19 @@ else
 u64 large = 690 * 100 / 500;   // 138 cents per 100 grams</code></pre></div>
 <p>The first line multiplies the price by 100 to bring the unit to "cents per 100 grams," then divides by the size in grams; the second line is the same bundle for the other jar. Four operations in all, two multiplications, two divisions, each one an ordinary operation with a fixed, knowable result, each compiled to the machine's multiply and divide instructions. The answer falls out on its own: 153 against 138, so the large jar is the better buy, and the decision was made by two two-operator recipes arranged by you. No framework, no clever syntax, nothing hidden: the operators did the work, and the reader can check every step of the arithmetic in the line where it happens.</p>
 <p>Before moving on, the three arities in one place, because reading expressions means recognizing the shape by the number of operands. The unary operators stand alone with one operand, the binary operators join two, and the ternary operator, Coral's only one, chooses between two values with a condition:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">u64 neg = -v;                // unary: one operand, the value v
-bool inverse = !yes;         // unary: flips one bool
-u64 sum = p + q;             // binary: two operands
-bool ordered = p &lt; q;        // binary: compares two
-i32 sign = v &lt; 0 ? -1 : 1;   // ternary: a condition and two values</code></pre></div>
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub void main()
+{
+    u64 v = 7;
+    bool yes = true;
+    u64 p = 3;
+    u64 q = 4;
+
+    u64 neg = -v;                // unary: one operand, the value v
+    bool inverse = !yes;         // unary: flips one bool
+    u64 sum = p + q;             // binary: two operands
+    bool ordered = p &lt; q;        // binary: compares two
+    i32 sign = v &lt; 0 ? -1 : 1;   // ternary: a condition and two values
+}</code></pre></div>
 <p>The first two lines are machines with one input; the middle two have two inputs; the last has three. The shape is part of the meaning: a unary operator can only reshape what it is given, a binary operator joins, and a ternary operator is a small decision standing inside an expression.</p>
 <section><h2 id="s3-3">The Arithmetic Operators</h2></section>
 <p>The arithmetic operators are the four operations of elementary arithmetic plus the remainder operation. They are written with the conventional symbols.</p>
@@ -129,14 +147,25 @@ i32 r3 = 7 % -3;    // 1, the divisor&#x27;s sign does not affect the result</co
     return (n + d - 1) / d;
 }
 
-u64 pages = divCeil(byteCount, 4096);   // how many 4K pages hold the bytes</code></pre></div>
+u64 byteCount = 12288;
+
+pub void main()
+{
+    u64 pages = divCeil(byteCount, 4096);   // how many 4K pages hold the bytes
+}</code></pre></div>
 <p>Rounding to the nearest whole unit is the same idea with half the divisor added first:</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub u64 divRound(u64 n, u64 d)
 {
     return (n + d / 2) / d;
 }
 
-u64 avg = divRound(total, count);       // the count divided, rounded to nearest</code></pre></div>
+u64 total = 21;
+u64 count = 3;
+
+pub void main()
+{
+    u64 avg = divRound(total, count);       // the count divided, rounded to nearest
+}</code></pre></div>
 <p>Both helpers depend on the addition not overflowing, which the caller ensures for the ranges involved, and both are exactly the kind of explicit construction the language prefers: the operator truncates, and any other rounding rule is written down rather than guessed. The beauty of these two helpers is that they are three tokens long and explain themselves; a comment would add nothing, and the library wisely adds none.</p>
 <p>Division and remainder also work as a pair to map a flat position into two coordinates, the way a table is stored as one array and read as rows and columns. A grid of 16 columns and 12 rows stores 192 cells; reading cell k means asking two questions with one division and one remainder:</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">u64 k = 175;
@@ -169,12 +198,15 @@ u64 avg = total / divisor;      // safe: the zero case was handled above</code><
 <section><h2 id="s3-5">Overflow and Underflow</h2></section>
 <p>Overflow is what happens when the result of an operation exceeds the range of the type that holds it. The previous chapter established that integer arithmetic in Coral is modular: it wraps around at the width of the type, in two's complement. This chapter makes the consequences explicit, because they appear in expressions.</p>
 <p>Adding one to the maximum value of a type wraps to the minimum value. Add one to the unsigned maximum, U8_MAX, which is 255, and you get 0. Add one to the signed maximum, INT8_MAX, which is 127, and you get -128. Every integer operation, addition, subtraction, multiplication, division, is performed on the full width of the operand types, and the result is truncated to that width. This is the behavior of the hardware, and it is deterministic and predictable: given the same operands, the same operation always produces the same wrapped result. Boring, yes. Deliberately so, because predictability is the entire point.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">u8 m = 255;
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub void main()
+{
+u8 m = 255;
 m += 1;     // m is now 0, wrapped
 i8 s = 127;
 s += 1;     // s is now -128, wrapped
 u8 n = 0;
-n -= 1;     // n is now 255, wrapped</code></pre></div>
+n -= 1;     // n is now 255, wrapped
+}</code></pre></div>
 <p>In plain words, overflow is what happens when an answer no longer fits in the box you chose. It is like an odometer rolling from 99999 back to 00000. At run time no alarm sounds and no error appears; the number just starts over. A literal that does not fit its type is a different matter: the compiler rejects it at build time with T0010, <code>literal out of range</code>. The only defense against a runtime wrap is to pick a box big enough for the values you expect.</p>
 <p>The wrapping is not a special case in the compiler; it is the natural shape of the machine's arithmetic. The processor's arithmetic unit computes the addition on a wider internal width and keeps the low eight bits of the result, and the type u8 is exactly a promise to keep those eight bits. The processor also reports the overflow to any code that asks, through a flag in the status register, but Coral does not read that flag implicitly. The wrapped result is the result, and a program that needs to know about the wrap must check the operands before the operation.</p>
 <p>There is no saturation. A saturating operation would clamp the result to the maximum value instead of wrapping. Coral does not do that; the result wraps, and if you need saturation you implement it, checking the operands and clamping explicitly. This is a systems language; it does not coddle your counters, it makes their behavior exact.</p>
@@ -196,14 +228,17 @@ n -= 1;     // n is now 255, wrapped</code></pre></div>
 }</code></pre></div>
 <p>If p is the true product, p / a is exactly b and the @assert passes, claiming nothing. If the multiply wrapped, p is the wrapped value, the division recovers a different quotient, and the @assert fires. The division is safe because the @assert's first clause excludes the one divisor, zero, that would make the check itself undefined. This is checkedAdd's sibling: the language wraps, and the check is arithmetic, not magic.</p>
 <p>Wrapping is also why a small counter in a long loop is a silent liar. A u8 counter that should march to 16 marches through 255 and zero on the way, because the type wraps at 255:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">u8 counter = 250;
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub void main()
+{
+u8 counter = 250;
 u64 rounds = 0;
 while (counter != 16)      // intended: &quot;until it reaches 16&quot;
 {
     counter += 1;
     rounds++;
 }
-// rounds is 22, not 10: the counter detoured through 254, 255, 0, and 1..15</code></pre></div>
+// rounds is 22, not 10: the counter detoured through 254, 255, 0, and 1..15
+}</code></pre></div>
 <p>The loop terminates, which is exactly what makes the bug expensive: nothing crashes, nothing warns, the loop simply took the long way, and the length of the way depends on the wrap. Every increment behaved as defined; the lie is the type's range, chosen in the declaration, which is why range thinking is this chapter's habit, and the counter's type is chosen from the counter's range, not from the mood of the line.</p>
 <p>Underflow has two senses. In integer arithmetic, underflow is overflow in the negative direction, and it wraps identically: subtracting one from the minimum value wraps to the maximum value. In floating-point arithmetic, underflow is when a result is too small to be represented, and IEEE 754 handles it by producing a subnormal value or zero. Both behaviors are defined, deterministic, and predictable from the type.</p>
 <section><h2 id="s3-6">The Compound Arithmetic Operators</h2></section>
@@ -211,17 +246,29 @@ while (counter != 16)      // intended: &quot;until it reaches 16&quot;
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">+=    -=    *=    /=    %=
 &amp;=    |=    ^=    &lt;&lt;=   &gt;&gt;=</code></pre></div>
 <p>The statement x += 1 is exactly equivalent to x = x + 1. The compound form exists to make the common pattern of modifying a variable in place shorter and clearer, and it avoids repeating the variable name. The standard library uses these operators constantly, incrementing counters with +=, accumulating values with += and |=, advancing positions with +=, and the compound form is the idiomatic way to modify a variable in place. Read a page of the library and you will see a += somewhere on nearly every one.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">u64 total = 0;
-total += first;
-total += second;
-total += third;      // the three values accumulate into total
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub void main()
+{
+    u64 first = 10;
+    u64 second = 20;
+    u64 third = 30;
 
-u32 flags = 0;
-flags |= FLAG_READ;     // sets the read bit
-flags |= FLAG_WRITE;    // sets the write bit without clearing the read bit</code></pre></div>
+    u64 total = 0;
+    total += first;
+    total += second;
+    total += third;      // the three values accumulate into total
+
+    const u32 FLAG_READ = 0x01;
+    const u32 FLAG_WRITE = 0x02;
+
+    u32 flags = 0;
+    flags |= FLAG_READ;     // sets the read bit
+    flags |= FLAG_WRITE;    // sets the write bit without clearing the read bit
+}</code></pre></div>
 <p>The accumulation pattern is the heart of counting and summing, and the flag pattern is the heart of representing sets of options in a single word. In both, the compound operator reads the current value, computes, and writes back, and the reader does not have to scan twice for the variable name. The flag example is worth a second look: two lines, two operators, and the read bit survives the write because OR only ever turns bits on. That property, and not any ceremony, is what makes the flag word pattern safe.</p>
 <p>The rest of the compound family earns its living the same way, and three idioms complete the everyday set. Accumulating a product with *=, cycling an index with %=, and toggling a mode with ^= are as common as the sum and the OR:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">u64 product = 1;
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub void main()
+{
+u64 product = 1;
 for (u64 i = 2; i &lt;= 5; i++)
     product *= i;           // 2, then 6, then 24, then 120
 
@@ -234,7 +281,8 @@ for (u64 i = 0; i &lt; 20; i++)
 
 bool dark = false;
 dark ^= true;               // flips: on, off, on...
-dark ^= true;               // the toggle, two lines long, needs no if</code></pre></div>
+dark ^= true;               // the toggle, two lines long, needs no if
+}</code></pre></div>
 <p>The %= is the ring-buffer step in one line, increment, then fold back into range, and the fold is visible exactly where the reader expects it. The ^= is the mode flip: one bit of state, changed by the one operator that cannot do anything but flip it. Note what each line names: the *= names multiplication, the %= names the ring, the ^= names the flip, and the compound form keeps the operator at the front of each idiom where the reading starts.</p>
 <p>Increment and decrement operators exist in both prefix and postfix forms, as described in the previous chapter. The prefix form evaluates to the new value of the variable after the change, and the postfix form evaluates to the old value before the change. When the result of the expression is unused, the two forms are identical, and the choice is stylistic. When the value is used, the forms mean different things, and the choice is semantic.</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">u32 i = 0;
@@ -317,22 +365,31 @@ bool sameObj = (px == qx);   // true: both pointers name the same object</code><
 <section><h2 id="s3-11">Equality for Composite Types</h2></section>
 <p>Composite types, structs and the library types built on them, do not have built-in ==. Coral provides no automatic member-by-member equality, because automatic equality is usually wrong: a struct with a pointer field would compare the pointers, not the pointed-to contents, and two logically identical objects would compare unequal. The language refuses to guess, and it provides the tools to define equality correctly.</p>
 <p>The library types implement equality as methods. The string view type provides an equals method that compares lengths and bytes, returning true when two views hold the same text. It provides a compare method that returns a negative number, zero, or a positive number, ordering the views lexicographically, which is a stronger guarantee than equality because it also supports ordering. The duration type provides an eq method and a compare method for the same reason. This is the pattern: a type that supports equality provides a method that implements it, and code that needs equality calls that method.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">str a = &quot;coral&quot;;
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub void main()
+{
+str a = &quot;coral&quot;;
 str b = &quot;coral&quot;;
 bool sameText = a.equals(b);      // true: same length, same bytes
-bool sameObject = (a.ptr == b.ptr);   // false unless both views share storage</code></pre></div>
+bool sameObject = (a.ptr == b.ptr);   // false unless both views share storage
+}</code></pre></div>
 <p>The example shows why the method exists. The two views are equal as text even though they may point at different buffers; only the equals method, which compares lengths and bytes rather than pointers, can say so. The pointer comparison in the second line is a reference comparison, and it answers a different question. If Coral had simply said "structs compare field by field," this example would answer the wrong question, silently. Insisting the type define equality is Coral's way of insisting that "equal" mean what you mean.</p>
 <p>The pattern is worth internalizing because it appears throughout the standard library. Compare the library's own code: the string's find method does not compare with ==; it calls memcmp and tests the result against zero. The contains method does not use ==; it calls the find method and tests its result against a sentinel. Equality for composite types is always a method call, and the method is named to say exactly what it does.</p>
 <section><h2 id="s3-12">The Comparison Protocol</h2></section>
 <p>For types that support ordering, not just equality, Coral uses a consistent protocol based on the compare method. A compare method returns a negative integer when the first value is less than the second, zero when they are equal, and a positive integer when the first is greater than the second. This is a single method that answers all six comparison questions, and the standard library builds its ordering and sorting on top of it.</p>
 <p>The string view's compare method follows this protocol: it compares byte ranges with memcmp, and if the common prefix is equal, the shorter string is less. The duration's compare method compares seconds first and nanoseconds second, which gives a total order over durations. The sort algorithms of the collections library sort according to this protocol, and the standard library's tree and priority queue types use it to maintain order. When you write a type that must be sortable or ordered, you implement the same protocol, and your type plugs into every standard algorithm that orders values. There is no registration ceremony, no interface to declare; the algorithm only knows how to ask "which comes first," and your compare method answers.</p>
 <p>Consuming the protocol is a matter of testing the sign of the result:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">i32 order = a.compare(b);
-bool aFirst = order &lt; 0;     // a sorts before b
-bool equal = order == 0;     // a and b are equivalent
-bool aLast = order &gt; 0;      // a sorts after b
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub void main()
+{
+    str a = &quot;pear&quot;;
+    str b = &quot;apple&quot;;
 
-str smaller = a.compare(b) &lt;= 0 ? a : b;   // the minimum by the protocol</code></pre></div>
+    i32 order = a.compare(b);
+    bool aFirst = order &lt; 0;     // a sorts before b
+    bool equal = order == 0;     // a and b are equivalent
+    bool aLast = order &gt; 0;      // a sorts after b
+
+    str smaller = a.compare(b) &lt;= 0 ? a : b;   // the minimum by the protocol
+}</code></pre></div>
 <p>The sign test replaces the six relational operators: one method call, three possible results, and any comparison question answered by comparing the result against zero or its negation. This is why the protocol is so useful to the algorithms: a sort needs to know "which comes first," and the compare method answers it directly, once, per pair.</p>
 <p>This protocol is the answer to the question of how operators compose into algorithms. The primitive operators provide the individual comparisons, the compare method aggregates them into a total order for a composite type, and the algorithms consume the total order. The design is explicit at every level, and there is no hidden ordering rule that could surprise you.</p>
 <section><h2 id="s3-13">The Logical Operators and Short-Circuit Evaluation</h2></section>
@@ -347,10 +404,17 @@ str smaller = a.compare(b) &lt;= 0 ? a : b;   // the minimum by the protocol</co
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">if (p != null &amp;&amp; p[0] == &#x27;x&#x27;) ...</code></pre></div>
 <p>The first comparison runs, and only if the pointer is not null is the second comparison, which dereferences the pointer, allowed to run. If &amp;&amp; did not short-circuit, the dereference would happen even for a null pointer. The operators' guarantee is what makes this code correct, and Coral programmers write such combined conditions freely. This single line is why short-circuit matters more than any textbook sentence can say: it is a null-safety guard folded into an ordinary condition.</p>
 <p>The null guard has a sibling that protects reads instead of dereferences, the bound test that must run before an index is used. The search loop is where both shapes meet in one condition:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">u64 i = 0;
-while (i &lt; n &amp;&amp; data[i] != target)   // the bound test guards the read
-    i++;
-bool found = i &lt; n;                  // false means the loop ran off the end</code></pre></div>
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub void main()
+{
+    u64 n = 8;
+    u64[8] data = { 3, 1, 4, 1, 5, 9, 2, 6 };
+    u64 target = 5;
+
+    u64 i = 0;
+    while (i &lt; n &amp;&amp; data[i] != target)   // the bound test guards the read
+        i++;
+    bool found = i &lt; n;                  // false means the loop ran off the end
+}</code></pre></div>
 <p>The &amp;&amp; guarantees the read of data[i] happens only after the bound test answered true, so the loop never reads past the end even when the target is nowhere, the last read, and only the last read, may legally touch data[n-1]. Two guarantees in one line: the left side decides whether the right side may run. This is the shape of every hand-written bounds-checked search, and the standard library's collections build their checked access on exactly this foundation.</p>
 <p>Short-circuiting also guards computations that would be invalid or wasteful. The classic example is a division guarded by its denominator, and the same shape appears whenever a fallback is expensive:</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">u32 count = 0;
@@ -445,12 +509,17 @@ flags &amp;= ~(1 &lt;&lt; n);</code></pre></div>
 <p>Check whether a value is a power of two. A value is a power of two exactly when it is nonzero and value AND (value minus one) is zero, because a power of two has exactly one bit set, and clearing it leaves zero.</p>
 <p>Build a mask of the low n bits. Shifting 1 left by n and subtracting 1 produces a mask with the low n bits set. The bitset's all method uses this to test whether the remainder word has exactly its low bits set. The mask (1 &lt;&lt; n) - 1 is the standard way to mask a value down to its low n bits, and it appears throughout the library.</p>
 <p>The mask-and-shift pattern extracts and replaces a field inside a packed value. A packed value stores several smaller values side by side in one word; extracting one field is shifting it into the low position and masking off the rest, and replacing it is clearing the field and ORing in a shifted, masked value.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">u32 packed = 0xAABBCCDD;
-u32 red = (packed &gt;&gt; 24) &amp; 0xFF;      // 0xAA: shift the field low, mask it
-u32 green = (packed &gt;&gt; 16) &amp; 0xFF;    // 0xBB
-u32 blue = (packed &gt;&gt; 8) &amp; 0xFF;      // 0xCC
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub void main()
+{
+    u32 newBlue = 0x7F;
 
-packed = (packed &amp; ~(0xFFu &lt;&lt; 8)) | ((newBlue &amp; 0xFF) &lt;&lt; 8);   // replace the blue byte</code></pre></div>
+    u32 packed = 0xAABBCCDD;
+    u32 red = (packed &gt;&gt; 24) &amp; 0xFF;      // 0xAA: shift the field low, mask it
+    u32 green = (packed &gt;&gt; 16) &amp; 0xFF;    // 0xBB
+    u32 blue = (packed &gt;&gt; 8) &amp; 0xFF;      // 0xCC
+
+    packed = (packed &amp; ~(0xFFu &lt;&lt; 8)) | ((newBlue &amp; 0xFF) &lt;&lt; 8);   // replace the blue byte
+}</code></pre></div>
 <p>The reads are shift then mask, and the write is the inverse: clear the old field with a complemented mask, then OR the new field into the cleared position. The whole operation, a read-modify-write of one field inside a word, is three operators applied in a fixed order, and it is the same order used by image decoders, protocol parsers, and every place a compact record is stored as a word.</p>
 <p>The alignment helper rounds a value up to a multiple of a power of two, and it combines the mask pattern with addition. Adding one less than the alignment rounds any value up to the next boundary; clearing the low bits with a complement of the mask lands exactly on the boundary:</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub u64 alignUp(u64 x, u64 align)
@@ -462,11 +531,14 @@ u64 buf = 1000;
 u64 aligned = alignUp(buf, 64);   // 1024, the next multiple of 64</code></pre></div>
 <p>The pattern requires align to be a power of two, which is the common case for buffer and segment alignments, and it is how allocators round requested sizes up to their alignment classes. The subtraction, the addition, the AND, and the NOT are each an ordinary operator, and the pattern is their composition.</p>
 <p>The bitset toggle pattern inverts a range of bits in a loop, and it shows the test and toggle patterns working together. Toggling every even bit of a machine word exercises XOR with a fresh mask each iteration:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">u64 bits = 0;
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub void main()
+{
+u64 bits = 0;
 for (u64 i = 0; i &lt; 64; i += 2)
     bits ^= (1u &lt;&lt; i);   // toggle the even-numbered bits on
 
-bool evenSet = (bits &amp; (1u &lt;&lt; 4)) != 0;   // true: bit 4 was toggled on</code></pre></div>
+bool evenSet = (bits &amp; (1u &lt;&lt; 4)) != 0;   // true: bit 4 was toggled on
+}</code></pre></div>
 <p>The loop builds a mask for each position with a shift and applies it with XOR, and the test afterwards confirms a single bit's state with AND and a comparison. Between them, the four core patterns appear again: shift to build, XOR to toggle, AND to test.</p>
 <section><h2 id="s3-19">The Address and Dereference Operators</h2></section>
 <p>Pointers are fundamental to Coral, and their operators are the C pointer operators, with the same meanings.</p>
@@ -482,8 +554,11 @@ bool evenSet = (bits &amp; (1u &lt;&lt; 4)) != 0;   // true: bit 4 was toggled o
     (*p) += 1;   // modify the caller&#x27;s variable through the pointer
 }
 
-u64 n = 0;
-increment(&amp;n);   // n is now 1</code></pre></div>
+pub void main()
+{
+    u64 n = 0;
+    increment(&amp;n);   // n is now 1
+}</code></pre></div>
 <p>The call passes the address, the function dereferences it to reach the variable, and the compound operator stores the incremented value back through the pointer. The reader can follow the whole transaction: the ampersand creates the pointer, the star uses it, and the effect lands in the caller's variable.</p>
 <p>The address and dereference pair is the whole mechanics of the swap, the classic first function of pointer lessons, and reading it is reading the two operators in their purest use:</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub void swap(u64* a, u64* b)
@@ -495,19 +570,30 @@ increment(&amp;n);   // n is now 1</code></pre></div>
 <p>Every line is one dereference with a purpose: the first reads the caller's first value into a temporary, the second copies the caller's second value into the caller's first slot, the third copies the temporary into the caller's second slot. The function never sees the values, it sees addresses, and the addresses are enough. This is why the operator exists: giving a function the caller's memory to work on, with the star as the door it walks through.</p>
 <p>The dereference operator, a single asterisk, accesses the object that a pointer names. Dereferencing a null pointer is a bug, and Coral's safety machinery is built to prevent it. The member-access-through-pointer operator, an arrow, combines dereference and member access: p-&gt;field is equivalent to (*p).field. The standard library uses both, but a method's self is written with the dot, as in self.len or self.ptr; the arrow appears when a method follows an explicit pointer field, as in node-&gt;next.</p>
 <p>The equivalence of the arrow and the star-plus-dot is exact, and code may use either spelling:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">Buffer b;
-Buffer* pb = &amp;b;
-b.len = 4;          // dot: direct field access on the value
-pb-&gt;len = 8;        // arrow: field access through the pointer
-(*pb).len = 12;     // dereference, then dot: exactly the arrow above</code></pre></div>
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">struct Buffer { u64 len; }
+
+pub void main()
+{
+    Buffer b;
+    Buffer* pb = &amp;b;
+    b.len = 4;          // dot: direct field access on the value
+    pb-&gt;len = 8;        // arrow: field access through the pointer
+    (*pb).len = 12;     // dereference, then dot: exactly the arrow above
+}</code></pre></div>
 <p>The three assignments reach the same field, and the arrow is simply the shorter spelling of the third line. The dot and the arrow are the same operation seen from two sides: the dot for a value, the arrow for a pointer to a value, and the compiler rejects a dot on a pointer or an arrow on a value, keeping the two views distinct.</p>
 <p>The member access operator, a dot, accesses a field of a struct value. It is used when the struct is a value or a reference, and the distinction between the dot and the arrow is the same as in C: the dot for direct values, the arrow for pointers. Coral methods always name their receiver self and reach its fields with the dot, whether the receiver arrives by value or by pointer; the arrow is reserved for explicit pointers the code follows by hand, as in node-&gt;next.</p>
 <section><h2 id="s3-20">Subscript and Casting</h2></section>
 <p>The subscript operator accesses an element of an array or a pointer to a contiguous sequence.</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">array[index]</code></pre></div>
 <p>Subscripting a pointer is equivalent to pointer arithmetic followed by dereference: array[index] is *(array + index). This is the C model, and it is what makes subscripting fast and simple. The standard library's collections expose their storage as contiguous sequences, and their access methods use subscripting internally. The safety of subscripting is enforced by the collection's own checks: the vector's access methods assert the index is in range before returning the element, and the string's at method does the same. The primitive subscript is raw; the library builds checked access on top of it.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">u8* bytes = raw;        // a pointer into some contiguous storage
-u8 third = bytes[2];    // the same as *(bytes + 2), the third byte</code></pre></div>
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub void main()
+{
+    u8[8] storage = { 10, 20, 30, 40, 50, 60, 70, 80 };
+    u8* raw = &amp;storage[0];
+
+    u8* bytes = raw;        // a pointer into some contiguous storage
+    u8 third = bytes[2];    // the same as *(bytes + 2), the third byte
+}</code></pre></div>
 <p>The subscript takes the pointer, adds the index scaled by the element size, and dereferences the result. Because the element size is known from the pointer's type, the indexing is automatic: a pointer to u8 advances one byte per index, and a pointer to a larger element type advances by that element's size per index. The compiler does the multiplication for you, invisibly, every time, which is precisely why naive code can overrun a buffer when the index is wrong, and why the library's checked methods exist.</p>
 <p>Two-dimensional storage is the same subscript composed: a width-by-height image held as one flat array is indexed by row and column with one multiplication and one addition, the row-major formula from section3.3, in its forward direction:</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">u64 idx = row * width + col;     // the flat position of the cell

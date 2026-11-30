@@ -8,9 +8,9 @@ Memory dies with the process. Persistence moves data into files a later run or a
 
 A file is bytes made meaningful by a contract: layout, encoding, order. Writing encodes values; reading decodes them. Most persistence bugs break the contract on one side only: byte order, character versus byte lengths, quoting. Each example keeps its contract small enough to hold in your head.
 
-`std::io::fs` provides `fileOpen`, `fileRead`, `fileWrite`, `fileSeek`, `readFileToString`, and `writeFileFromString`; formats above it are yours. `std::fmt::format` is a stub, so text uses `String` plus `formatInt` and `formatFloat`. Writing bytes is not making them durable, and a rename is atomic only under conditions the code cannot check; each disk section states its guarantee.
+`std::fs` provides `fileOpen`, `fileRead`, `fileWrite`, `fileSeek`, `readFileToString`, and `writeFileFromString`; formats above it are yours. `std::format` is a stub, so text uses `String` plus `formatInt` and `formatFloat`. Writing bytes is not making them durable, and a rename is atomic only under conditions the code cannot check; each disk section states its guarantee.
 
-Imports: `std::io::fs` for `File`, `IoError`, the `open`/`read`/`write`/`seek` family, and `O_*`/`SEEK_*`; `std::text::strutil` for `splitVec`, `trim`, and `indexOfChar`; `std::fmt::fmt` for `formatInt` and `formatFloat`; `std::collections::hashmap { HashMap }` for maps. `Vec` and `str` are prelude names; `println` is prelude-imported.
+Imports: `std::fs` for `File`, `IoError`, the `open`/`read`/`write`/`seek` family, and `O_*`/`SEEK_*`; `std::strutil` for `splitVec`, `trim`, and `indexOfChar`; `std::fmt` for `formatInt` and `formatFloat`; `std::hashmap { HashMap }` for maps. `Vec` and `str` are prelude names; `println` is prelude-imported.
 
 42.1 Writing and Reading a CSV File
 
@@ -18,13 +18,13 @@ The problem. You have a table of records in memory and want them as comma-separa
 
 CSV is line-oriented: each line is a record, each field separated by commas. A field containing a comma, newline, or double quote must be wrapped in quotes with inner quotes doubled. A writer that ignores this produces a file a strict reader splits wrongly. The example writes the rule once, in `csvField`, and uses it for every field.
 
-    import(lib) std::io::fs { fileOpen, fileClose, fileWrite, writeFileFromString,
+    import std::fs { fileOpen, fileClose, fileWrite, writeFileFromString,
                                readFileToString, File, IoError };
-    import(lib) std::io::ios { println };
-    import(lib) std::text::string { String };
-    import(lib) std::text::strutil { splitVec, trim };
-    import(lib) std::fmt::fmt { formatInt, formatFloat };
-    import(lib) std::vec { Vec };
+    import std::ios { println };
+    import std::string { String };
+    import std::strutil { splitVec, trim };
+    import std::fmt { formatInt, formatFloat };
+    import std::vec { Vec };
 
     struct Row {
         str name;
@@ -112,11 +112,11 @@ The problem. You have a CSV file, possibly from the previous section or a spread
 
 A CSV parser is a tiny state machine: inside a bare field or a quoted one; inside quotes, a quote either closes the field or, if doubled, is literal. Quoted content is a view into the input, so the buffer must stay alive and unmodified; output built by appending must reserve up front, because growing a `String` can move its bytes and invalidate earlier views.
 
-    import(lib) std::io::fs { readFileToString, IoError };
-    import(lib) std::io::ios { println };
-    import(lib) std::text::string { String };
-    import(lib) std::text::strutil { splitVec };
-    import(lib) std::vec { Vec };
+    import std::fs { readFileToString, IoError };
+    import std::ios { println };
+    import std::string { String };
+    import std::strutil { splitVec };
+    import std::vec { Vec };
 
     // A parsed field, plus whether it was written in quotes.
     struct Field {
@@ -222,13 +222,13 @@ The idea. Read the whole file into one buffer, split into lines, and for each no
 
 The implementation.
 
-    import(lib) std::io::fs { readFileToString, writeFileFromString, IoError };
-    import(lib) std::io::ios { println, parseU64 };
-    import(lib) std::text::string { String };
-    import(lib) std::text::strutil { splitVec };
-    import(lib) std::collections::hashmap { HashMap };
-    import(lib) std::option { Option };
-    import(lib) std::vec { Vec };
+    import std::fs { readFileToString, writeFileFromString, IoError };
+    import std::ios { println, parseU64 };
+    import std::string { String };
+    import std::strutil { splitVec };
+    import std::hashmap { HashMap };
+    import std::option { Option };
+    import std::vec { Vec };
 
     // Hash and equality for str keys. The map stores borrowed views, so the
     // whole config buffer must outlive it (see main); eq must match hash.
@@ -310,9 +310,9 @@ The idea. Serialization walks the fields: write `"name":`, the escaped string, `
 
 The implementation.
 
-    import(lib) std::io::ios { println, parseI64 };
-    import(lib) std::text::string { String };
-    import(lib) std::fmt::fmt { formatInt };
+    import std::ios { println, parseI64 };
+    import std::string { String };
+    import std::fmt { formatInt };
 
     struct Server {
         String name;                             // owned, so it outlives `json`
@@ -457,11 +457,11 @@ The idea. Define fixed-layout structs and write fields one at a time in a chosen
 
 The implementation.
 
-    import(lib) std::io::fs { fileOpen, fileClose, fileSeek, File, IoError, SEEK_SET };
-    import(lib) std::io::bio { FileReader, FileWriter };
-    import(lib) std::io::ios { println };
-    import(lib) std::text::string { String };
-    import(lib) std::vec { Vec };
+    import std::fs { fileOpen, fileClose, fileSeek, File, IoError, SEEK_SET };
+    import std::bio { FileReader, FileWriter };
+    import std::ios { println };
+    import std::string { String };
+    import std::vec { Vec };
 
     const u32 MAGIC = 0x41524F43u;               // 'CORA' little-endian
     const u16 VERSION = 1u;
@@ -579,10 +579,10 @@ The idea. CRC32 treats the bytes as one enormous polynomial over GF(2) and takes
 
 The implementation.
 
-    import(lib) std::io::fs { readFileToString, writeFileFromString, IoError };
-    import(lib) std::io::ios { println };
-    import(lib) std::text::string { String };
-    import(lib) std::fmt::fmt { formatHex };
+    import std::fs { readFileToString, writeFileFromString, IoError };
+    import std::ios { println };
+    import std::string { String };
+    import std::fmt { formatHex };
 
     // Reflected CRC-32, polynomial 0xEDB88320, one bit per input bit. The
     // register is threaded through so callers can feed data in pieces.
@@ -641,7 +641,7 @@ The implementation.
 
 `crc32Update` is separate from `crc32` so a record can be checksummed in pieces without concatenating buffers; the log store in 41.7 uses that split to hash key and value without joining them. `crc32` is the one-shot form. The checksum is written little-endian after the payload, and `main`'s reconstruction is that agreement written down. The `back.len < 4` guard rejects a file too short to hold a trailer.
 
-Cost and notes. The bitwise form does eight shift-and-branch steps per byte, roughly an order of magnitude more work than reading. The standard optimization is a 256-entry table indexed by `(c ^ byte) & 0xFF`, replacing the inner loop with one load and one shift; build it once at startup. For occasional files the bitwise version is adequate and keeps the polynomial visible. The library's `std::crypto::crc::crc32(str)` is the table version.
+Cost and notes. The bitwise form does eight shift-and-branch steps per byte, roughly an order of magnitude more work than reading. The standard optimization is a 256-entry table indexed by `(c ^ byte) & 0xFF`, replacing the inner loop with one load and one shift; build it once at startup. For occasional files the bitwise version is adequate and keeps the polynomial visible. The library's `std::crc::crc32(str)` is the table version.
 
 Edge cases and variations. CRC32 detects accidental corruption, not tampering: messages can collide, and an attacker can construct one. For adversarial integrity use SHA-256 or HMAC. The empty buffer has CRC32 `0x00000000` because the preset and final complement cancel. Storing the checksum in a different byte order silently fails every verification, so trailer endianness is part of the format. CRC-64 extends the same idea with a sixty-four-bit register and longer polynomial; the library provides `crc64`.
 
@@ -653,10 +653,10 @@ The idea. Every write appends a record: `[u32 keyLen][u32 valLen][key bytes][val
 
 The implementation.
 
-    import(lib) std::io::fs { fileOpen, fileClose, deleteFile, File, IoError };
-    import(lib) std::io::bio { FileReader, FileWriter };
-    import(lib) std::io::ios { println };
-    import(lib) std::text::string { String };
+    import std::fs { fileOpen, fileClose, deleteFile, File, IoError };
+    import std::bio { FileReader, FileWriter };
+    import std::ios { println };
+    import std::string { String };
 
     const u32 KV_MAX_FIELD = 255u;               // one stack buffer per field
 
@@ -775,13 +775,13 @@ The idea. Scan the file once and build a hash map from key text to the byte offs
 
 The implementation.
 
-    import(lib) std::io::fs { readFileToString, fileOpen, fileClose, fileSeek,
+    import std::fs { readFileToString, fileOpen, fileClose, fileSeek,
                                File, IoError, SEEK_SET };
-    import(lib) std::io::bio { FileReader };
-    import(lib) std::io::ios { println };
-    import(lib) std::text::string { String };
-    import(lib) std::collections::hashmap { HashMap };
-    import(lib) std::option { Option };
+    import std::bio { FileReader };
+    import std::ios { println };
+    import std::string { String };
+    import std::hashmap { HashMap };
+    import std::option { Option };
 
     // The same djb2 hash as 41.3; eqView must match it.
     usize hashView(str s) {
@@ -879,9 +879,9 @@ The idea. Write the new contents to a temporary file, then after it is fully wri
 
 The implementation.
 
-    import(lib) std::io::fs { writeFileFromString, renameFile, deleteFile, IoError };
-    import(lib) std::io::ios { println };
-    import(lib) std::text::string { String };
+    import std::fs { writeFileFromString, renameFile, deleteFile, IoError };
+    import std::ios { println };
+    import std::string { String };
 
     // Write `data` to `target` by writing a sibling temp file and renaming
     // it over the target. On return the target is entirely old or entirely

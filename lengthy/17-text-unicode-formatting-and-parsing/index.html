@@ -44,7 +44,7 @@ usize n = greeting.len;               // 5, known, never a strlen walk
 u8 first = greeting.ptr[0];           // &#x27;h&#x27;</code></pre></div>
 <p>This is why <code>str</code> is the default type for a parameter. A function that only reads a string should take a <code>str</code>, because a <code>str</code> accepts a literal, a slice of a <code>String</code>, and a window into a larger buffer, all without copying. It is the borrow of <a href="../11-memory-management/index.html">Chapter 11</a>: a <code>str</code> never owns its bytes, so its lifetime is bounded by whatever does own them. A <code>str</code> stored beyond the call that produced it is a dangling view unless the source buffer outlives it, and the type system will not stop you, which is why <code>str</code> is for parameters and short-lived locals, not for struct fields that outlive their source.</p>
 <p>An analogy makes the two types easy to keep apart. A <code>str</code> is a window into a book someone else is holding: you can read the pages, but you do not own the book, and if the holder puts it down (frees the buffer) your window looks at empty air. A <code>String</code> is a notebook you bought yourself: you can add pages, cross things out, and it stays yours until you throw it away. Simply put, <code>str</code> is for reading and <code>String</code> is for building.</p>
-<p>The methods that read a <code>str</code> live in <code>core::str</code>, and <code>std::text::strutil</code> adds free-function versions for the cases you would rather call with functional syntax. The <code>str</code> methods themselves are:</p>
+<p>The methods that read a <code>str</code> live in <code>core::str</code>, and <code>std::strutil</code> adds free-function versions for the cases you would rather call with functional syntax. The <code>str</code> methods themselves are:</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">str s = &quot;  Coral Text  &quot;;
 
 str t     = s.trim();                 // &quot;Coral Text&quot;
@@ -86,7 +86,7 @@ while (s.nextCodepoint(&amp;idx, &amp;c)) {
 str b = str::fromParts(ptr, len);             // wrap a pointer and a length
 str empty = str::empty();                     // the zero-length view</code></pre></div>
 <p><code>fromCstr</code> takes the <code>strlen</code> hit once and then hands you a proper length-carrying view for everything afterwards.</p>
-<p>One trap is worth stating plainly. <code>str::asString</code> does not allocate and does not copy. It builds a <code>String</code> whose pointer and length alias the very bytes the <code>str</code> points at, leaving the capacity at zero. It exists so you can hand a borrowed view to code that insists on a <code>String</code> without paying for a copy, but the result is a borrowed view wearing a <code>String</code>'s clothes: it does not own the bytes, so you must never <code>free</code> it or bind it to a local whose end of scope runs <code>@drop</code>, either one deallocates memory that belongs to a string literal or another buffer. Pass it straight to a call (<code>takesString(s.asString())</code>) and let it vanish, or, when you genuinely need an owned copy, use <code>String::from(s)</code> (or <code>s.asString().clone()</code>, though that copies twice). Rule of thumb: <code>asView</code> to borrow a <code>String</code> as a <code>str</code>, <code>String::from</code> to own a <code>str</code> as a <code>String</code>, and <code>asString</code> only as a zero-copy bridge in argument position.</p>
+<p>One trap is worth stating plainly. <code>str::asString</code> does not allocate and does not copy. It builds a <code>String</code> whose pointer and length alias the very bytes the <code>str</code> points at, leaving the capacity at zero. It exists so you can hand a borrowed view to code that insists on a <code>String</code> without paying for a copy, but the result is a borrowed view wearing a <code>String</code>'s clothes: it does not own the bytes, so you must never <code>free</code> it or bind it to a local whose end of scope runs <code>drop</code>, either one deallocates memory that belongs to a string literal or another buffer. Pass it straight to a call (<code>takesString(s.asString())</code>) and let it vanish, or, when you genuinely need an owned copy, use <code>String::from(s)</code> (or <code>s.asString().clone()</code>, though that copies twice). Rule of thumb: <code>asView</code> to borrow a <code>String</code> as a <code>str</code>, <code>String::from</code> to own a <code>str</code> as a <code>String</code>, and <code>asString</code> only as a zero-copy bridge in argument position.</p>
 <section><h2 id="s17-2">String: The Owned Buffer</h2></section>
 <p>When you need to build a string, accumulate, edit, grow, you use <code>String</code>. Its declaration is the same three-field shape as a Vec:</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub struct String {
@@ -95,7 +95,7 @@ str empty = str::empty();                     // the zero-length view</code></pr
     usize cap;
 }</code></pre></div>
 <p>Construct one empty, with reserved capacity, from a view, or from a C string:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::text::string { String };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::string { String };
 
 String a = String::new();            // 17 bytes allocated, cap 16, len 0
 String b = String::withCap(1024);    // room for 1024 bytes up front (clamped to &gt;= 7)
@@ -149,10 +149,10 @@ Vec&lt;str&gt; parts = sb.splitByte(&#x27;,&#x27;);</code></pre></div>
 <p>Two conversions matter and are easy to confuse. <code>asView</code> borrows the buffer without copying; <code>clone</code> allocates an independent copy:</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">str borrowed = sb.asView();        // no allocation, tied to sb&#x27;s lifetime
 String owned  = sb.clone();        // allocates</code></pre></div>
-<p>Use <code>asView</code> to pass a <code>String</code> to a function that takes a <code>str</code>; use <code>clone</code> when the copy must outlive the original. A <code>String</code> is freed by <code>free</code> or, more usually, by its <code>@drop</code> conformance when it goes out of scope. A <code>str</code> is never freed because it never owned anything. The pairing, an owned buffer and a borrowed cursor into it, is the ownership discipline of <a href="../11-memory-management/index.html">Chapter 11</a> applied to text, and it is worth internalising, because every text bug in a systems language is ultimately an ownership mistake.</p>
+<p>Use <code>asView</code> to pass a <code>String</code> to a function that takes a <code>str</code>; use <code>clone</code> when the copy must outlive the original. A <code>String</code> is freed by <code>free</code> or, more usually, by its <code>drop</code> conformance when it goes out of scope. A <code>str</code> is never freed because it never owned anything. The pairing, an owned buffer and a borrowed cursor into it, is the ownership discipline of <a href="../11-memory-management/index.html">Chapter 11</a> applied to text, and it is worth internalising, because every text bug in a systems language is ultimately an ownership mistake.</p>
 <section><h2 id="s17-3">The strutil Free Functions</h2></section>
-<p>Some operations read more naturally as functions than as methods, and <code>std::text::strutil</code> provides them. They are the same logic the <code>str</code> methods use, exposed for functional-call style and for building pipelines:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::text::strutil {
+<p>Some operations read more naturally as functions than as methods, and <code>std::strutil</code> provides them. They are the same logic the <code>str</code> methods use, exposed for functional-call style and for building pipelines:</p>
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::strutil {
     split, splitVec, trim, trimLeft, trimRight,
     startsWith, endsWith, contains,
     indexOf, indexOfChar, lastIndexOf,
@@ -190,8 +190,8 @@ bool ci      = equalsIgnoreCase(&quot;Hello&quot;, &quot;hELLo&quot;);</code></p
 <section><h2 id="s17-4">ASCII, UTF-8, and the Layers of Text</h2></section>
 <p>Text has layers, and Coral names them, which is how you avoid the classic bug of counting the wrong unit. A byte is a <code>u8</code>. An ASCII character is a byte with ASCII meaning. A codepoint is a Unicode scalar value, up to 21 bits, stored as <code>char</code>. An encoded character is one to four bytes of UTF-8. Reach for the layer that matches what you mean.</p>
 <p>A useful analogy is mail. A byte is a single envelope. A codepoint is the idea of a letter, one address in Unicode's worldwide postal system. A UTF-8 encoded character is however many envelopes it takes to mail that letter, sometimes one and sometimes up to four. Counting envelopes and counting letters give different answers, and only one of them is what you meant.</p>
-<p>The <code>std::text::ascii</code> module classifies and converts bytes, and every function is O(1):</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::text::ascii {
+<p>The <code>std::ascii</code> module classifies and converts bytes, and every function is O(1):</p>
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::ascii {
     isAscii, isAsciiDigit, isAsciiAlpha, isAsciiAlnum,
     isAsciiHex, isAsciiSpace, isAsciiUpper, isAsciiLower,
     toAsciiLower, toAsciiUpper, asciiDigitVal, asciiHexVal
@@ -209,8 +209,8 @@ u32 wrote = utf8Encode(cp, out);                // encode one codepoint
 usize cc  = utf8CountChars(s);                  // codepoints in a str
 bool ok   = utf8IsValid(s);                     // well-formed UTF-8?
 u32 w16   = utf16ToUtf8(0x00E9, out);           // one UTF-16 unit -&gt; UTF-8</code></pre></div>
-<p>The general-purpose module is <code>std::text::utf8</code>, and it works on <code>(pointer, length)</code> buffers and returns <code>String</code> for the operations that allocate:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::text::utf8;
+<p>The general-purpose module is <code>std::utf8</code>, and it works on <code>(pointer, length)</code> buffers and returns <code>String</code> for the operations that allocate:</p>
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::utf8;
 
 u8 written = utf8::encodeCodepoint(cp, out);            // -&gt; bytes written
 u32 code   = utf8::decodeCodepoint(s, len, &amp;consumed);  // -&gt; codepoint
@@ -223,26 +223,26 @@ Option&lt;char&gt; next = utf8::nextChar(s, len, &amp;consumed);  // -&gt; Some/
 String one = utf8::encodeChar(c);                       // -&gt; String</code></pre></div>
 <p>The separation lets a caller state which level of text it is working at. A function that claims to count characters and counts bytes instead is one of the classic text bugs; naming the layer in the call, <code>countCodepoints</code>, never a byte count, is how that bug becomes visible. And there is a <code>core::char_util</code> beneath both, with the per-<code>char</code> operations <code>charIsDigit</code>, <code>charIsAlpha</code>, <code>charIsValid</code>, <code>charIsAscii</code>, <code>charToUpper</code>, <code>charToLower</code>, <code>charEncodeUtf8(char, u8*)</code>, and its decoding counterpart <code>charDecodeUtf8(const u8*, usize, usize*)</code>, for when you are working with <code>char</code> values rather than buffers. The same module also carries the byte-level classics (<code>isDigit</code>, <code>isAlpha</code>, <code>toUpper</code>, <code>digitValue</code>, <code>encodeUtf8</code>, <code>decodeUtf8</code>), which is what the one-letter-named functions on the <code>ascii</code> module delegate to. One behavioural difference matters: the <code>ascii</code> module's <code>utf8Decode</code> and <code>utf8ByteCount</code> assume the bytes are well-formed and do not check, whereas <code>utf8::isValid</code> and <code>ascii::utf8IsValid</code> are the functions that answer that question, so validate once at the boundary and then trust the fast routines inside.</p>
 <section><h2 id="s17-5">Formatting: print, println, and the Format Language</h2></section>
-<p>Coral's formatting is checked at compile time, which is what makes it safe and what makes its limits visible and crisp. The entry points are the print family in <code>std::io::ios</code>:</p>
+<p>Coral's formatting is checked at compile time, which is what makes it safe and what makes its limits visible and crisp. The entry points are the print family in <code>std::ios</code>:</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub void print&lt;comptime T&gt;(T fmt, ...)
 pub void println&lt;comptime T&gt;(T fmt, ...)
 pub void eprint&lt;comptime T&gt;(T fmt, ...)
 pub void eprintln&lt;comptime T&gt;(T fmt, ...)
 pub void vaprint(... args)
 
-import(lib) std::io::ios { print, println, eprint, eprintln };</code></pre></div>
+import std::ios { print, println, eprint, eprintln };</code></pre></div>
 <p>Each takes a format string and a variadic tail. The <code>comptime</code> parameter from <a href="../07-generics-and-comptime/index.html">Chapter 7</a> is what lets the compiler inspect the format and the argument types together, so a mismatch is a build error rather than a runtime surprise. The compiler parses the literal: <code>{}</code> takes the next argument, <code>{{</code> and <code>}}</code> are literal braces, and the argument count must match the placeholder count exactly.</p>
-<p>The default placeholder <code>{}</code> renders by dispatching on the argument's type. The dispatcher handles every built-in scalar, <code>bool</code>, <code>cchar</code>, <code>char</code>, both C strings, <code>str</code>, <code>String</code>, <code>rawptr</code>, the manipulator types, and any type implementing the built-in <code>@toStr</code> trait from <a href="../06-traits-extend-and-polymorphism/index.html">Chapter 6</a>:</p>
+<p>The default placeholder <code>{}</code> renders by dispatching on the argument's type. The dispatcher handles every built-in scalar, <code>bool</code>, <code>cchar</code>, <code>char</code>, both C strings, <code>str</code>, <code>String</code>, <code>rawptr</code>, the manipulator types, and any type implementing the built-in <code>toStr</code> trait from <a href="../06-traits-extend-and-polymorphism/index.html">Chapter 6</a>:</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">println(&quot;x = {}, y = {}&quot;, x, y);
 println(&quot;name = {}, age = {}&quot;, name, age);</code></pre></div>
-<p>A type that implements neither a built-in printer nor <code>@toStr</code> is a compile error at the call site, which is the correct behaviour: you cannot accidentally print a struct as raw bytes. The error names the type, and the fix is to add a <code>@toStr</code> conformance.</p>
-<p>Explicit placeholders select a rendering. <code>{:d}</code> renders an integer in decimal, <code>{:x}</code> in hexadecimal, <code>{:b}</code> in binary, <code>{:p}</code> renders a pointer, and <code>{..}</code> spreads a whole iterable, rendering each element through the default dispatch and separating them with a comma and a space:</p>
+<p>A type that implements neither a built-in printer nor <code>toStr</code> is a compile error at the call site, which is the correct behaviour: you cannot accidentally print a struct as raw bytes. The error names the type, and the fix is to add a <code>toStr</code> conformance.</p>
+<p>Explicit placeholders select a rendering. <code>{:d}</code> renders an integer in decimal, <code>{:x}</code> in hexadecimal, <code>{:b}</code> in binary, <code>{:f}</code> renders a float, <code>{:p}</code> renders a pointer, and <code>{..}</code> spreads a whole iterable, rendering each element through the default dispatch and separating them with a comma and a space:</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">println(&quot;value = {:d} hex = {:x} bin = {:b}&quot;, n, n, n);
 println(&quot;at {:p}&quot;, ptr);
 println(&quot;items: {..}&quot;, vec);</code></pre></div>
 <p>The integer formats are integer-only, a non-integer argument is a compile error, and <code>char</code> counts as an integer, rendering its codepoint numerically, so the compiler catches the mistake of formatting a float with <code>{:x}</code> rather than silently producing nonsense. The spread <code>{..}</code> relies on range-for over the argument and is likewise a compile error on a non-iterable, so a typo is caught at build time.</p>
 <p>The format specifiers are deliberately few, and everything they do not cover is handled by manipulators: small values that render specially when passed as an argument. The <code>ios</code> module defines them, and because they implement the built-in printer, they work through the plain <code>{}</code> placeholder:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::io::ios { _spaces, _repeat, _hex, _bin, _fixed };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::ios { _spaces, _repeat, _hex, _bin, _fixed };
 
 println(&quot;{}right-aligned&quot;, _spaces(10));      // ten spaces, then the text
 println(&quot;{}&quot;, _repeat(&#x27;-&#x27;, 30));              // a rule of thirty dashes
@@ -251,15 +251,24 @@ println(&quot;{}&quot;, _bin(0b1010));                  // 0b1010
 println(&quot;{}&quot;, _fixed(3.14159, 2));            // 3.14</code></pre></div>
 <p>The exact signatures are <code>_spaces(u64 count)</code>, <code>_repeat(u8 ch, u64 count)</code>, <code>_hex(u64 value)</code>, <code>_bin(u64 value)</code>, and <code>_fixed(f64 value, u64 precision)</code>. The manipulator structs themselves are module-internal; the underscore-prefixed constructors are the public API. Note that <code>ios::_repeat</code> takes a <code>u8</code> character and a count, while <code>fmt::repeat</code> (below) takes a <code>str</code> and a count, two different tools with the same name in two different modules, so import carefully.</p>
 <p>Here is a three-line program that puts the format language to work in context:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::io::ios { println };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::ios { println };
 
 void main() {
     i64 n = 255;
     println(&quot;dec {:d} hex {:x} bin {:b}&quot;, n, n, n);
 }</code></pre></div>
 <p>Why this matters: nearly every command-line tool, log line, and report prints a number in more than one base at some point, and knowing that <code>{}</code> consumes the next argument while <code>{{</code> prints a literal brace saves a confusing afternoon.</p>
-<p>For building a <code>String</code> rather than printing, the <code>std::fmt</code> module's <code>formatX</code> family converts a single value and returns an owned <code>String</code>:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::fmt::fmt {
+<p>For building a <code>String</code> rather than printing, <code>std::fmt</code> offers the same compile-time format language through two entry points. <code>format</code> returns a new <code>String</code>; <code>emitInto</code> appends into one you already own, which is how larger documents are assembled piece by piece:</p>
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::fmt { format, emitInto };
+import std::string { String };
+
+String line = format(&quot;x = {}, y = {:x}&quot;, 3, 255);   // &quot;x = 3, y = ff&quot;
+
+String doc = String::new();
+emitInto(&amp;doc, &quot;first {}\n&quot;, 1);
+emitInto(&amp;doc, &quot;second {}&quot;, 2);</code></pre></div>
+<p>Both take a comptime format string and a variadic tail, exactly like <code>println</code>, and the same <code>{}</code>/<code>{:d}</code>/<code>{:x}</code>/<code>{:b}</code>/<code>{:f}</code>/<code>{:p}</code>/<code>{..}</code> specifiers apply — the checks are identical because the same machinery parses the format. For converting a single value, the <code>formatX</code> family is the shorter spelling:</p>
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::fmt {
     formatInt, formatUint, formatFloat, formatHex,
     formatHexUpper, formatBin, formatChar,
     padLeft, padRight, repeat as repeatStr, join, joinVec
@@ -275,7 +284,7 @@ String ch  = formatChar(&#x27;é&#x27;);                // its UTF-8 bytes
 String pad = padLeft(&quot;hi&quot;, 5, &#x27; &#x27;);          // &quot;   hi&quot;
 String pad2= padRight(&quot;hi&quot;, 5, &#x27;.&#x27;);         // &quot;hi...&quot;</code></pre></div>
 <p>The signatures are <code>formatInt(i64 val, u64 radix, bool upper)</code>, <code>formatUint(u64 val, u64 radix, bool upper)</code>, <code>formatFloat(f64 val, u64 precision)</code>, <code>formatHex(u64 val, bool prefix)</code>, <code>formatBin(u64 val, bool prefix)</code>, and <code>formatChar(char c)</code>. There are also <code>padLeft(str sv, usize width, u8 pad)</code>, <code>padRight(str sv, usize width, u8 pad)</code>, <code>repeat(str sv, usize count)</code>, <code>join(const str* parts, usize count, str sep)</code>, and <code>joinVec(const Vec&lt;String&gt;* parts, str sep)</code>. And <code>String</code> itself has <code>padLeft</code>, <code>padRight</code>, <code>repeat</code>, and a static <code>join</code> if you would rather keep the methods on the value.</p>
-<p>One honest caveat belongs in the text, in bold. The <code>std::fmt</code> module also exposes a function named <code>format</code>, declared <code>String format(str f, ...)</code>, and it is a stub: it deletes exact <code>{}</code> pairs from the format string and substitutes nothing, copying every other byte through unchanged, so a typed placeholder like <code>{:x}</code> is left in the output literally, not even removed. It does not interpolate. If you call <code>format("x = {}", 3)</code> expecting "x = 3", you will get "x = " and no error, because a variadic tail with no use is not a mistake the stub can see. Interpolation lives in <code>print</code>, <code>println</code>, <code>eprint</code>, and <code>eprintln</code>, which do substitute, and string-building from pieces is the job of the <code>formatX</code> family above. The chapter states this plainly because a reader who reaches for <code>format</code> expecting interpolation will be quietly wrong, and a stub that fails silently is exactly the kind of trap a textbook exists to flag.</p>
+<p>Note the relationship between the two layers: <code>format</code> and <code>emitInto</code> interpolate through the full format language, while the <code>formatX</code> family converts one value at a time — reach for <code>format</code> when a message has several pieces, and for <code>formatInt</code>/<code>formatFloat</code>/<code>padLeft</code> when you are assembling a <code>String</code> field by field.</p>
 <section><h2 id="s17-6">The Parsing Layer</h2></section>
 <p>Text becomes structure through the parser modules, and Coral ships enough of them that most programs do not need a dependency. They share a design: a type models the parsed document, a parse function returns a <code>Result</code>, and a serialise function writes one back. Failure is a value, not an exception, exactly as <a href="../15-error-handling-option-result-and-failure/index.html">Chapter 15</a> describes.</p>
 <p>The JSON parser is the model to learn. Its value type is a struct with a tag rather than a recursive variant, which is worth seeing because it is a common design when a format has a fixed handful of shapes:</p>
@@ -298,7 +307,7 @@ pub struct JsonPair {
     JsonValue value;
 }</code></pre></div>
 <p>Construction goes through named constructors, and the parser returns a <code>Result</code> so malformed input is a value rather than a crash:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::parser::json { parseJson, serialize, JsonValue, JsonType, JsonPair };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::json { parseJson, serialize, JsonValue, JsonType, JsonPair };
 
 Result&lt;JsonValue, ParseError&gt; result = parseJson(text);
 if (result.isOk()) {
@@ -328,7 +337,7 @@ if (result.isOk()) {
     }
 }</code></pre></div>
 <p>CSV gets its own reader because CSV is genuinely a streaming format with quoting rules. <code>CsvReader</code> reads one row at a time:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::parser::csv { CsvReader };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::csv { CsvReader };
 
 CsvReader reader = CsvReader::new(text);
 Vec&lt;String&gt; fields = Vec&lt;String&gt;::new();
@@ -341,34 +350,34 @@ while (true) {
 }</code></pre></div>
 <p>The other formats follow the same pattern. TOML parses to a <code>TomlDoc</code> with ordered lookups; INI parses to an <code>IniFile</code> of named sections; XML parses to an <code>XmlNode</code> tree with attributes and children; UUID provides identifiers; and Regex and URI round out the lower-level tools:</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">// TOML
-import(lib) std::parser::toml { parseToml, TomlDoc, TomlValue, TomlValueType };
+import std::toml { parseToml, TomlDoc, TomlValue, TomlValueType };
 Result&lt;TomlDoc, ParseError&gt; t = parseToml(text);
 Option&lt;TomlValue*&gt; v = t.unwrap().get(&quot;title&quot;);
 Option&lt;TomlValue*&gt; nested = t.unwrap().getIn(&quot;server&quot;, &quot;port&quot;);
 
 // INI
-import(lib) std::parser::ini { IniFile, IniSection };
+import std::ini { IniFile, IniSection };
 IniFile ini = IniFile::new();
 ini.parse(text);
 Option&lt;IniSection*&gt; section = ini.section(&quot;database&quot;);
 Option&lt;String&gt; host = ini.get(&quot;database&quot;, &quot;host&quot;);
 
 // XML
-import(lib) std::parser::xml { parseXml, serializeXml, XmlNode, XmlAttribute, XmlNodeType };
+import std::xml { parseXml, serializeXml, XmlNode, XmlAttribute, XmlNodeType };
 Result&lt;XmlNode, ParseError&gt; x = parseXml(text);
 XmlNode node = XmlNode::element(&quot;greeting&quot;);
 if (node.hasAttr(&quot;lang&quot;)) { Option&lt;str&gt; lang = node.getAttr(&quot;lang&quot;); }
 Option&lt;XmlNode*&gt; child = node.firstChild(&quot;name&quot;);
 
 // UUID
-import(lib) std::parser::uuid { Uuid, uuidV4, parseUuid };
+import std::uuid { Uuid, uuidV4, parseUuid };
 String fresh = uuidV4();                 // a new random v4 id as text
 Result&lt;Uuid, ParseError&gt; id = parseUuid(&quot;...&quot;);</code></pre></div>
 <p>Because each models its format as a typed document and each returns a <code>Result</code>, the exhaustiveness checking of <a href="../13-variants-enums-unions-and-pattern-matching/index.html">Chapter 13</a> applies to the results and the failure path is handled as <a href="../15-error-handling-option-result-and-failure/index.html">Chapter 15</a> describes rather than thrown. The parsers are a small demonstration of the same principles the rest of the book is about, which is why reading their source is a good exercise once the earlier chapters have landed.</p>
 <section><h2 id="s17-7">Regular Expressions and URIs</h2></section>
 <p>Two more text tools deserve their own mention because they solve problems that come up constantly.</p>
-<p><code>std::text::regex</code> wraps a regular-expression engine with a small, explicit API. A <code>Regex</code> is compiled once and reused:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::text::regex { Regex, regexFlags };
+<p><code>std::regex</code> wraps a regular-expression engine with a small, explicit API. A <code>Regex</code> is compiled once and reused:</p>
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::regex { Regex, regexFlags };
 
 Regex re;
 if (!re.compile(&quot;([0-9]+)-([0-9]+)&quot;, false)) {       // false = case-sensitive
@@ -384,9 +393,9 @@ if (re.find(&quot;range 12-34 here&quot;, &amp;groups)) {
     println(&quot;first = {}, second = {}&quot;, groups.at(1), groups.at(2));
 }
 re.free();</code></pre></div>
-<p><code>compile</code> takes the pattern and a <code>caseInsensitive</code> flag and returns whether the pattern was valid. <code>matches</code> is an <em>anchored, whole-string</em> test: it returns true only when the pattern covers the entire input, so it is the right tool for validating a field against a strict pattern and the wrong one for "does this substring occur somewhere", use <code>find</code> for that. <code>find</code> searches the input, fills a <code>Vec&lt;str&gt;</code> with the whole match in slot zero followed by each capture group, and returns whether it found anything; a group that did not participate is reported as the empty string rather than omitted, so the vector's length always matches the pattern's group count. The captured <code>str</code>s are views into the <code>Regex</code>'s own reusable scratch buffer, not into your input, they stay valid only until the next <code>find</code> or <code>free</code> on the same <code>Regex</code>, which is why you copy anything you intend to keep. Call <code>free</code> when you are done, or let the <code>@drop</code> conformance do it; <code>free</code> also releases that scratch buffer.</p>
-<p><code>std::text::uri</code> parses a URL into its parts, which saves you from writing the split-on-scheme, split-on-authority, split-on-query dance by hand:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::text::uri { Uri };
+<p><code>compile</code> takes the pattern and a <code>caseInsensitive</code> flag and returns whether the pattern was valid. <code>matches</code> is an <em>anchored, whole-string</em> test: it returns true only when the pattern covers the entire input, so it is the right tool for validating a field against a strict pattern and the wrong one for "does this substring occur somewhere", use <code>find</code> for that. <code>find</code> searches the input, fills a <code>Vec&lt;str&gt;</code> with the whole match in slot zero followed by each capture group, and returns whether it found anything; a group that did not participate is reported as the empty string rather than omitted, so the vector's length always matches the pattern's group count. The captured <code>str</code>s are views into the <code>Regex</code>'s own reusable scratch buffer, not into your input, they stay valid only until the next <code>find</code> or <code>free</code> on the same <code>Regex</code>, which is why you copy anything you intend to keep. Call <code>free</code> when you are done, or let the <code>drop</code> conformance do it; <code>free</code> also releases that scratch buffer.</p>
+<p><code>std::uri</code> parses a URL into its parts, which saves you from writing the split-on-scheme, split-on-authority, split-on-query dance by hand:</p>
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::uri { Uri };
 
 Uri u = Uri::new();
 if (u.parse(&quot;https://user@example.com:8443/a/b?x=1#frag&quot;)) {
@@ -401,11 +410,11 @@ if (u.parse(&quot;https://user@example.com:8443/a/b?x=1#frag&quot;)) {
 <p><code>parse</code> returns whether the input looked like a URI; the fields are <code>String</code>s you can read through <code>asView</code>. Like every owning text type, a <code>Uri</code> frees its fields when it drops.</p>
 <section><h2 id="s17-8">A Worked Example: A CSV Reader</h2></section>
 <p>Put the layer to work. A CSV reader must split lines into fields, handle quoted fields containing commas, and convert numbers. Each step uses a different part of the toolkit, and the library's <code>CsvReader</code> does the hard part.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::parser::csv { CsvReader, ParseError };
-import(lib) std::text::string { String };
-import(lib) std::text::strutil { trim };
-import(lib) std::io::ios { parseF64, eprintln };
-import(lib) std::vec { Vec };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::csv { CsvReader, ParseError };
+import std::string { String };
+import std::strutil { trim };
+import std::ios { parseF64, eprintln };
+import std::vec { Vec };
 
 f64 csvNumber(str field) {
     bool ok = false;
@@ -445,9 +454,9 @@ void readRows(str text) {
 <p>Two ownership details make the example correct rather than merely plausible. First, <code>CsvReader::new(text)</code> stores the text's pointer and length and never copies it, so the input <code>str</code> must outlive the reader. Second, <code>readRow</code> frees the previous row's <code>String</code>s and reuses the same <code>Vec</code> each call, so <code>fields</code> always describes only the current row, which is why the loop can reuse it, and why the explicit cleanup before returning is the only place the last row's <code>String</code>s are released. <code>Result</code> handling appears twice in miniature here: <code>isErr</code> for the malformed-input channel and the <code>Ok(false)</code> value for the clean end of stream, exactly the split <a href="../15-error-handling-option-result-and-failure/index.html">Chapter 15</a> describes between failure and an ordinary "no more."</p>
 <section><h2 id="s17-9">A Worked Example: Human-Readable Sizes</h2></section>
 <p>Formatting is as much a part of the text layer as parsing, and a small formatter shows the <code>formatX</code> family and <code>String</code> assembly working together.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::fmt::fmt { formatFloat, padLeft };
-import(lib) std::text::string { String };
-import(lib) std::io::ios { println };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::fmt { formatFloat, padLeft };
+import std::string { String };
+import std::ios { println };
 
 str byteUnit(f64 bytes) {
     if (bytes &lt; 1024.0)               return &quot;B&quot;;
@@ -480,7 +489,7 @@ String humanSize(f64 bytes) {
 println(&quot;cache: {}&quot;, humanSize(1536.0));     // cache:     1.5 KiB</code></pre></div>
 <p><code>formatFloat</code> renders the scaled value with one decimal place; <code>padLeft</code> aligns it to seven characters; <code>pushView</code> and <code>pushChar</code> assemble the final buffer. The pattern, convert each value with the format function it deserves, assemble with the append methods, and only print at the end, is how a program builds a message when it must return the string rather than print it. It is more verbose than a single <code>println</code>, and it is the right tool exactly when the string has to outlive the call.</p>
 <section><h2 id="s17-10">Exercises</h2></section>
-<section class="exercises"><ol class="exercise-list"><li><span class="ex-label">Comprehension</span>What is the difference between <code>str</code> and <code>String</code>? Give a function signature for which each is the correct parameter type, and explain what would go wrong if you used the other.</li><li><span class="ex-label">Comprehension</span>Why does <code>countCodepoints</code> exist alongside a byte length? Give a string whose byte length and codepoint count differ, and say which one a text editor should display and which an allocation should use.</li><li><span class="ex-label">Implementation</span>Write a function that reverses a UTF-8 string by codepoint, not by byte. Use <code>nextCodepoint</code> and a <code>String</code> buffer, and make sure a multi-byte character comes out intact.</li><li><span class="ex-label">Implementation</span>Write <code>isPalindrome(str) bool</code> that ignores case and non-alphanumeric characters. Which functions from <code>ascii</code> and <code>char_util</code> help, and why is a byte-by-byte comparison wrong for non-ASCII input?</li><li><span class="ex-label">Formatting</span>Print a price table where each column is aligned: a name left-aligned to twenty characters and a price right-aligned to ten. Which manipulators and which <code>padLeft</code>/<code>padRight</code> do you need? Then produce the same table as a <code>String</code> instead of printing it.</li><li><span class="ex-label">Parsing</span>Extend the CSV example to sum a numeric column and print the average. Then write the test case, a quoted field containing a comma, that a naive <code>splitByte(',')</code> would get wrong but <code>CsvReader</code> gets right.</li><li><span class="ex-label">Conversion</span>Write <code>parseI64(str, bool*)</code> by hand without using the library, then compare its behaviour to <code>ios::parseI64</code> on the inputs <code>""</code>, <code>"-"</code>, <code>"12x"</code>, <code>" 12"</code>, and <code>"-9223372036854775808"</code>. Which inputs should fail, and which does the library reject that a naive loop would accept?</li><li><span class="ex-label">Stub</span>Call <code>format("x = {}", 3)</code> from <code>std::fmt</code> and print the result. Explain in one paragraph why it does not interpolate and what you should use instead. This is a trap worth stepping in once, deliberately, in a test.</li><li><span class="ex-label">Unicode</span>A user types an emoji (four UTF-8 bytes) into a name field limited to ten characters. Counted in bytes, how many can they type? Counted in codepoints, how many? Which should the limit use, and why?</li><li><span class="ex-label">Regex</span>Write a <code>Regex</code> that matches a simple <code>key=value</code> line, use <code>find</code> to pull out both captures, and explain what <code>groups[0]</code> holds that <code>groups[1]</code> does not.</li><li><span class="ex-label">URI</span>Parse <code>https://example.com:8443/path?q=1#top</code> and print each component. What does the port default to when the input omits it, and how can the caller tell the difference between "no port" and the default?</li><li><span class="ex-label">Meta</span>The formatting system rejects an unprintable type at compile time, whereas a C <code>printf</code> prints garbage and a Python f-string calls <code>str</code> at runtime. Argue for and against compile-time checking of format strings, and name a case where it is inconvenient.</li></ol></section>
+<section class="exercises"><ol class="exercise-list"><li><span class="ex-label">Comprehension</span>What is the difference between <code>str</code> and <code>String</code>? Give a function signature for which each is the correct parameter type, and explain what would go wrong if you used the other.</li><li><span class="ex-label">Comprehension</span>Why does <code>countCodepoints</code> exist alongside a byte length? Give a string whose byte length and codepoint count differ, and say which one a text editor should display and which an allocation should use.</li><li><span class="ex-label">Implementation</span>Write a function that reverses a UTF-8 string by codepoint, not by byte. Use <code>nextCodepoint</code> and a <code>String</code> buffer, and make sure a multi-byte character comes out intact.</li><li><span class="ex-label">Implementation</span>Write <code>isPalindrome(str) bool</code> that ignores case and non-alphanumeric characters. Which functions from <code>ascii</code> and <code>char_util</code> help, and why is a byte-by-byte comparison wrong for non-ASCII input?</li><li><span class="ex-label">Formatting</span>Print a price table where each column is aligned: a name left-aligned to twenty characters and a price right-aligned to ten. Which manipulators and which <code>padLeft</code>/<code>padRight</code> do you need? Then produce the same table as a <code>String</code> instead of printing it.</li><li><span class="ex-label">Parsing</span>Extend the CSV example to sum a numeric column and print the average. Then write the test case, a quoted field containing a comma, that a naive <code>splitByte(',')</code> would get wrong but <code>CsvReader</code> gets right.</li><li><span class="ex-label">Conversion</span>Write <code>parseI64(str, bool*)</code> by hand without using the library, then compare its behaviour to <code>ios::parseI64</code> on the inputs <code>""</code>, <code>"-"</code>, <code>"12x"</code>, <code>" 12"</code>, and <code>"-9223372036854775808"</code>. Which inputs should fail, and which does the library reject that a naive loop would accept?</li><li><span class="ex-label">Formatting</span>Call <code>format("x = {}, y = {:x}", 3, 255)</code> from <code>std::fmt</code>, print the result, then rebuild the same string with <code>emitInto</code> calls into a <code>String</code> you created yourself. State when each entry point is the right choice.</li><li><span class="ex-label">Unicode</span>A user types an emoji (four UTF-8 bytes) into a name field limited to ten characters. Counted in bytes, how many can they type? Counted in codepoints, how many? Which should the limit use, and why?</li><li><span class="ex-label">Regex</span>Write a <code>Regex</code> that matches a simple <code>key=value</code> line, use <code>find</code> to pull out both captures, and explain what <code>groups[0]</code> holds that <code>groups[1]</code> does not.</li><li><span class="ex-label">URI</span>Parse <code>https://example.com:8443/path?q=1#top</code> and print each component. What does the port default to when the input omits it, and how can the caller tell the difference between "no port" and the default?</li><li><span class="ex-label">Meta</span>The formatting system rejects an unprintable type at compile time, whereas a C <code>printf</code> prints garbage and a Python f-string calls <code>str</code> at runtime. Argue for and against compile-time checking of format strings, and name a case where it is inconvenient.</li></ol></section>
       <nav class="chapter-nav"><a href="../../lengthy/16-collections-and-the-standard-library/index.html">← Previous</a><a href="../../lengthy/18-io-and-the-filesystem/index.html">Next →</a></nav>
     </article>
     <footer class="site-footer">

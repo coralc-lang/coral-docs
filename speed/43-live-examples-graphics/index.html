@@ -32,7 +32,7 @@
       <p>An image is a rectangle of numbers: an array of colored squares, meaningful only because of the order in which the numbers were chosen. A renderer needs a width, a height, a byte buffer, and rules for each byte.</p>
 <p>This chapter builds those rules: a PPM framebuffer, a gradient, Bresenham lines, midpoint circles, barycentric triangles, affine transforms, a 5x7 bitmap font, ray-traced spheres, and the Mandelbrot set, all arithmetic on a <code>Vec&lt;u8&gt;</code>.</p>
 <p>Two conventions matter. A pixel is a unit square centered at <code>(x + 0.5, y + 0.5)</code>, starting at byte <code>(y * width + x) * 3</code>, with y pointing down. Colors are floats in <code>[0, 1]</code>, blended there and converted to bytes only at the end, in one clamping, rounding place. Arithmetic in <code>u8</code> wraps: <code>200 + 100</code> becomes <code>44</code>, and the gradient tears.</p>
-<p>Imports: <code>Vec</code> from <code>import(lib) std::vec { Vec };</code>, file functions from <code>import(lib) std::io::fs</code>, <code>formatInt</code> from <code>import(lib) std::fmt::fmt</code>, <code>String</code> from <code>import(lib) std::text::string</code>, and math helpers from <code>import(lib) std::math::math</code>. <code>println</code> is from <code>std::io::ios</code>; <code>Vec</code> and <code>str</code> are prelude names.</p>
+<p>Imports: <code>Vec</code> from <code>import std::vec { Vec };</code>, file functions from <code>import std::fs</code>, <code>formatInt</code> from <code>import std::fmt</code>, <code>String</code> from <code>import std::string</code>, and math helpers from <code>import std::math</code>. <code>println</code> is from <code>std::ios</code>; <code>Vec</code> and <code>str</code> are prelude names.</p>
 <p>Section 43.1 defines the shared scaffolding once: <code>Image</code>, <code>Color</code>, <code>toByte</code>, and <code>writePPM</code>. Later sections reuse it, like the <code>Graph</code> of <a href="../31-live-examples-graphs/index.html">Chapter 31</a>.</p>
 <section><h2 id="s43-1">The Framebuffer and the PPM File</h2></section>
 <p class="step-label">The problem</p>
@@ -41,11 +41,11 @@
 <p>The framebuffer is graph paper read in reading order: left to right, then top to bottom. "Put a red pixel at (3, 2)" means "replace the three bytes starting at index <code>(2 * width + 3) * 3</code>." Every drawing operation in this chapter is that sentence with different numbers.</p>
 <p>PPM in binary <code>P6</code> form: magic <code>P6</code>, whitespace, decimal width, whitespace, height, whitespace, maximum channel value (<code>255</code>), exactly one whitespace byte, then raw RGB bytes. No compression, no header length, no library. The ASCII cousin <code>P3</code> writes the same header but spells every channel in decimal text, easier to read and far larger.</p>
 <p>The implementation.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::vec { Vec };
-import(lib) std::io::ios { println };
-import(lib) std::io::fs { fileOpen, fileClose, fileWrite, File, IoError };
-import(lib) std::fmt::fmt { formatInt };
-import(lib) std::text::string { String };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::vec { Vec };
+import std::ios { println };
+import std::fs { fileOpen, fileClose, fileWrite, File, IoError };
+import std::fmt { formatInt };
+import std::string { String };
 
 struct Image {
     usize w;             // width in pixels
@@ -53,7 +53,7 @@ struct Image {
     Vec&lt;u8&gt; px;          // w * h * 3 bytes, RGB, row-major, row 0 on top
 
     // Allocate a black w-by-h image: reserve up front, then zero-fill.
-    static Image new(usize w, usize h) {
+    Image new(usize w, usize h) {
         Image img = Image {
             .w = w,
             .h = h,
@@ -143,8 +143,8 @@ void main() {
 <p class="step-label">The approach</p>
 <p>Work in floating point on <code>[0, 1]</code> and convert to bytes only when writing a pixel. The conversion multiplies by 255, adds one half to round, and clamps to <code>[0, 255]</code>, so an overshooting value lands on black or white instead of wrapping. <code>Image</code> and <code>writePPM</code> are reused unchanged.</p>
 <p>The implementation.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::vec { Vec };
-import(lib) std::io::ios { println };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::vec { Vec };
+import std::ios { println };
 
 // A color in linear [0, 1] per channel; bytes only at the very end.
 struct Color {
@@ -209,8 +209,8 @@ void main() {
 <p class="step-label">The approach</p>
 <p>The algorithm handles all eight octants using absolute deltas, tracking error and stepping x and y independently according to direction. <code>plotSafe</code> drops negative coordinates before casting to <code>usize</code>.</p>
 <p>The implementation.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::vec { Vec };
-import(lib) std::io::ios { println };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::vec { Vec };
+import std::ios { println };
 
 // Guard the cast: negative coordinates are off-image.
 void plotSafe(Image* img, isize x, isize y, u8 r, u8 g, u8 b) {
@@ -261,8 +261,8 @@ void main() {
 <p class="step-label">The approach</p>
 <p>Start at <code>(x, y) = (radius, 0)</code> with an error term that is exactly the midpoint test. Each step plots the eight symmetric points, advances y, and either keeps x or steps it in by one, updating the error. <code>plotPixel</code> guards the unsigned cast, and the eight-fold symmetry in <code>plot8</code> turns one arc into a circle.</p>
 <p>The implementation.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::vec { Vec };
-import(lib) std::io::ios { println };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::vec { Vec };
+import std::ios { println };
 
 // Plot only if in-image; negative coordinates are dropped.
 void plotPixel(Image* img, isize x, isize y, u8 r, u8 g, u8 b) {
@@ -321,9 +321,9 @@ void main() {
 <p class="step-label">The approach</p>
 <p>The weight of A is the area of triangle PBC divided by the area of ABC, likewise for the others. Signed area is an edge function, a cross product, so only one normalization division is needed. Scan integer pixels in the triangle's bounding box; evaluate the three weights at each pixel center and keep the pixel when all are non-negative. Dividing every edge function by the signed area makes the test winding-independent.</p>
 <p>The implementation.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::vec { Vec };
-import(lib) std::io::ios { println };
-import(lib) std::math::math { minF64, maxF64, floor, ceil };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::vec { Vec };
+import std::ios { println };
+import std::math { minF64, maxF64, floor, ceil };
 
 // Twice the signed area of triangle (a, b, p): the barycentric edge test.
 // Half the cross product of (b - a) and (p - a).
@@ -400,9 +400,9 @@ void main() {
 <p class="step-label">The approach</p>
 <p>Represent an affine transform as <code>a b c / d e f</code>, meaning <code>x' = a*x + b*y + c</code> and <code>y' = d*x + e*y + f</code>. The last row of the full three-by-three matrix is always <code>0 0 1</code>, which lets translation fit inside. <code>mul</code> returns <code>self</code> times <code>other</code>, so <code>self</code> is applied last and <code>other</code> first; <code>translate.mul(rotate).mul(scale)</code> therefore scales, rotates, then translates, the order almost every layout wants. Points are <code>P2</code>; the polygon outline reuses <code>plotLine</code> from 42.3.</p>
 <p>The implementation.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::vec { Vec };
-import(lib) std::io::ios { println };
-import(lib) std::math::math { sin, cos };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::vec { Vec };
+import std::ios { println };
+import std::math { sin, cos };
 
 // A point in the plane.
 struct P2 {
@@ -415,22 +415,22 @@ struct Affine {
     f64 d; f64 e; f64 f;      // y&#x27; = d*x + e*y + f
 
     // The do-nothing transform.
-    static Affine identity() {
+    Affine identity() {
         return Affine { .a = 1.0, .b = 0.0, .c = 0.0,
                         .d = 0.0, .e = 1.0, .f = 0.0 };
     }
     // Shift x by tx and y by ty.
-    static Affine translate(f64 tx, f64 ty) {
+    Affine translate(f64 tx, f64 ty) {
         return Affine { .a = 1.0, .b = 0.0, .c = tx,
                         .d = 0.0, .e = 1.0, .f = ty };
     }
     // Stretch the axes independently.
-    static Affine scale(f64 sx, f64 sy) {
+    Affine scale(f64 sx, f64 sy) {
         return Affine { .a = sx,  .b = 0.0, .c = 0.0,
                         .d = 0.0, .e = sy,  .f = 0.0 };
     }
     // Rotation about the origin, in radians.
-    static Affine rotate(f64 angle) {
+    Affine rotate(f64 angle) {
         return Affine { .a = cos(angle), .b = -sin(angle), .c = 0.0,
                         .d = sin(angle), .e =  cos(angle), .f = 0.0 };
     }
@@ -493,7 +493,7 @@ void main() {
 <p class="step-label">Cost and notes</p>
 <p>Composing two transforms is a constant number of multiplies and adds, and a chain collapses to one matrix before any point is touched. Transforming <code>n</code> points is O(n), one matrix-vector multiply each. This is why graphics systems insist on matrices: a million vertices under fifty transforms pays for fifty compositions once, then one multiply per vertex. <code>sin</code> and <code>cos</code> are evaluated once when the rotation matrix is built.</p>
 <p class="step-label">Edge cases and variations</p>
-<p>A zero scale collapses the shape to a line or point and makes the transform non-invertible; drawing shows the collapse, but texture mapping or hit-testing must detect it. Rotation is about the origin, so rotating an off-center shape also swings it; "rotate about a point" is <code>translate(center).mul(rotate).mul(translate(-center))</code>. <code>drawPolygon</code> always closes, drawing an outline rather than an open path. A full three-by-three matrix can also apply shear, the same six numbers plus two. A 2D camera stores the inverse transform to turn screen coordinates back into world coordinates for picking. Keeping translation separate from the linear part, as <code>std::math::matrix</code>'s <code>Mat2</code> and <code>Mat4</code> do, is preferable when one rotation applies to many objects at different positions.</p>
+<p>A zero scale collapses the shape to a line or point and makes the transform non-invertible; drawing shows the collapse, but texture mapping or hit-testing must detect it. Rotation is about the origin, so rotating an off-center shape also swings it; "rotate about a point" is <code>translate(center).mul(rotate).mul(translate(-center))</code>. <code>drawPolygon</code> always closes, drawing an outline rather than an open path. A full three-by-three matrix can also apply shear, the same six numbers plus two. A 2D camera stores the inverse transform to turn screen coordinates back into world coordinates for picking. Keeping translation separate from the linear part, as <code>std::matrix</code>'s <code>Mat2</code> and <code>Mat4</code> do, is preferable when one rotation applies to many objects at different positions.</p>
 <section><h2 id="s43-7">Text: A 5x7 Bitmap Font</h2></section>
 <p class="step-label">The problem</p>
 <p>Draw readable text into the image. With no font engine, letters must come from a table of pixels built by hand.</p>
@@ -502,8 +502,8 @@ void main() {
 <p class="step-label">The approach</p>
 <p>Build the font once as a <code>Vec&lt;u8&gt;</code>, seven bytes per glyph, in a fixed order: space, A through Z, then digits. Each row is a five-bit binary literal, so the table reads like the letters. A lookup maps a character to a glyph index; <code>drawText</code> walks the string and, for each lit bit, fills a small square, advancing the pen by six times the scale (five columns plus a one-column gap).</p>
 <p>The implementation.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::vec { Vec };
-import(lib) std::io::ios { println };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::vec { Vec };
+import std::ios { println };
 
 // Append one glyph as seven row bytes, top row first, low five bits used.
 void glyph(Vec&lt;u8&gt;* font, u8 r0, u8 r1, u8 r2, u8 r3, u8 r4, u8 r5, u8 r6) {
@@ -617,14 +617,14 @@ void main() {
 <p class="step-label">The approach</p>
 <p>Build a ray direction per pixel from a pinhole camera looking down the negative z-axis. Test every sphere and keep the nearest positive hit. If there is one, shade it with a Lambert term against one directional light; otherwise fill the pixel with a vertical sky gradient. Colors are clamped and written by <code>toByte</code> from 42.2. <code>Vec3</code> carries directions and points.</p>
 <p>The implementation.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::vec { Vec };
-import(lib) std::io::ios { println };
-import(lib) std::math::math { sqrt };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::vec { Vec };
+import std::ios { println };
+import std::math { sqrt };
 
 struct Vec3 {
     f64 x; f64 y; f64 z;
 
-    static Vec3 new(f64 x, f64 y, f64 z) {
+    Vec3 new(f64 x, f64 y, f64 z) {
         return Vec3 { .x = x, .y = y, .z = z };
     }
     Vec3 add(Vec3 o) { return Vec3 { .x = self.x + o.x, .y = self.y + o.y, .z = self.z + o.z }; }
@@ -733,7 +733,7 @@ void main() {
 <p class="step-label">Cost and notes</p>
 <p>O(width × height × spheres): one quadratic solve per sphere per pixel, a few dots, one <code>sqrt</code>, no allocation. The per-hit <code>sqrt</code> dominates and can be avoided by comparing squared distances when only the nearest matters. Shadows, reflections, and multiple lights are small additions to the same per-pixel loop.</p>
 <p class="step-label">Edge cases and variations</p>
-<p>A miss, or a hit behind the camera, falls through to the sky. Shading is flat Lambert with no shadows, the most visible simplification. <code>normalize</code> returns zero for a zero input, preventing division by zero but giving no shading; these directions are never zero. Add a second light and sum the terms. A shadow ray toward the light, one more <code>hitSphere</code> call, darkens blocked pixels. Reflection traces a reflected ray and mixes its color, the recursive step that makes it a tracer. Environment maps and distance-function surfaces extend the same loop. <code>std::math::vector</code> provides a <code>Vec3</code>.</p>
+<p>A miss, or a hit behind the camera, falls through to the sky. Shading is flat Lambert with no shadows, the most visible simplification. <code>normalize</code> returns zero for a zero input, preventing division by zero but giving no shading; these directions are never zero. Add a second light and sum the terms. A shadow ray toward the light, one more <code>hitSphere</code> call, darkens blocked pixels. Reflection traces a reflected ray and mixes its color, the recursive step that makes it a tracer. Environment maps and distance-function surfaces extend the same loop. <code>std::vector</code> provides a <code>Vec3</code>.</p>
 <section><h2 id="s43-9">The Mandelbrot Set</h2></section>
 <p class="step-label">The problem</p>
 <p>Render the Mandelbrot set, defined by a rule simple enough to fit in five lines and rich enough that no one has finished describing it.</p>
@@ -742,8 +742,8 @@ void main() {
 <p class="step-label">The approach</p>
 <p>Map pixel coordinates onto a rectangle of the complex plane, run the iteration with a fixed cap, and choose a color from the escape count. The cap turns "forever" into "up to <code>maxIter</code>"; points reaching the cap are treated as inside. A simple palette maps the escape fraction through a curve to a color; the curve is art, but any monotone map produces a recognizable image.</p>
 <p>The implementation.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::vec { Vec };
-import(lib) std::io::ios { println };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::vec { Vec };
+import std::ios { println };
 
 // Color by escape count; points that never escape stay black.
 Color mandelbrotColor(i32 n, i32 maxIter) {

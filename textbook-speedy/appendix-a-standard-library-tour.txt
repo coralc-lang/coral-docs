@@ -4,7 +4,7 @@ A Tour of the Standard Library
 
 The standard library is where a language stops being a syntax and starts being a tool. This appendix is a guided tour of everything Coral ships with: what each module is for, where it lives, and a short example of the most useful parts. It is a map, not a reference. You will still want to read a module's source when you need the last detail, but a good map is what turns a large library from a wall of names into a place you can navigate.
 
-A few conventions apply throughout the tour. Import lines are written the way the library itself writes them, using the `import(lib)` form to reach a library module rather than a project module. Module paths follow the layout in A.1. And whenever this appendix says "the source is the reference," it means it: every example here comes from reading the actual files under the library tree, and when you need more than what is shown, that tree is the truth.
+A few conventions apply throughout the tour. Import lines are written the way the library itself writes them, using the `import` form to reach a library module rather than a project module. Module paths follow the layout in A.1. And whenever this appendix says "the source is the reference," it means it: every example here comes from reading the actual files under the library tree, and when you need more than what is shown, that tree is the truth.
 
 A.1 How the Library Is Organised
 
@@ -21,7 +21,7 @@ The library sits in a directory tree whose top level is the *core*, the *platfor
             ├── linux/   the Linux implementation of every std module
             └── windows/ the Windows implementation
 
-That last split is the important structural idea, so let me explain it more plainly. The library is written so that portable code imports *neutral* names (`std::vec`, `std::mman`, `std::text::string`) while the machinery underneath is chosen by the target platform. The root `std/lib.crl` is the neutral surface; `std/x86_64/linux/lib.crl` and its Windows sibling implement it. When a program imports `std::vec`, it gets the `Vec<T>` that is correct for wherever it is building, and the source that uses `Vec<T>` never mentions a platform at all. Today the two platforms differ in how much they provide. That is why, when you go looking for a module, you look under `std/x86_64/<platform>/`.
+That last split is the important structural idea, so let me explain it more plainly. The library is written so that portable code imports *neutral* names (`std::vec`, `std::mman`, `std::string`) while the machinery underneath is chosen by the target platform. The root `std/lib.crl` is the neutral surface; `std/x86_64/linux/lib.crl` and its Windows sibling implement it. When a program imports `std::vec`, it gets the `Vec<T>` that is correct for wherever it is building, and the source that uses `Vec<T>` never mentions a platform at all. Today the two platforms differ in how much they provide. That is why, when you go looking for a module, you look under `std/x86_64/<platform>/`.
 
 The neutral re-exports in the root `std/lib.crl` are the names worth memorising:
 
@@ -48,7 +48,7 @@ plus a handful of convenient shortcuts so that the most common types do not need
     std::allocator      -> memory::allocators
     std::intrinsics     -> memory::intrinsics
 
-So `import(lib) std::vec { Vec };` and `import(lib) std::collections::vec { Vec };` name the same type, and the library itself uses both spellings freely.
+So `import std::vec { Vec };` and `import std::vec { Vec };` name the same type, and the library itself uses both spellings freely.
 
 One warning before the tour, because it will save you a confusing afternoon. The module `std/x86_64/linux/text/lib.crl` re-exports a `crlb` submodule: the Coral build-file parser, the very parser that reads `coral.crlb` in Chapter21. It is real, but it belongs to the build system's own world; a normal program never imports it. Do not reach for it expecting general-purpose configuration parsing. For that, use TOML, INI, or JSON.
 
@@ -83,7 +83,7 @@ The `std::collections` group is the largest single family in the library, and th
 
 `Vec<T>` is a growable array: a `data` pointer, a `len`, and a `cap`.
 
-    import(lib) std::vec { Vec };
+    import std::vec { Vec };
 
     Vec<i32> v = Vec<i32>::new();
     v.push(10);
@@ -93,7 +93,7 @@ The `std::collections` group is the largest single family in the library, and th
     println("count = {}", v.count());
     println("back  = {}", v.back());
 
-Its methods divide into a few families. Sizing and capacity: `new()`, `withCap(n)`, `reserve(n)`, `reserveExact(n)`, `shrinkToFit()`, `count()`, `isEmpty()`, `clear()`. Reading: `at(i)`, `atPtr(i)`, `atConst(i)`, `ptr()`, `constPtr()`, `front()`, `back()`, `contains(x)`. Writing: `push(x)`, `pop()`, `set(i, x)`, `insert(i, x)`, `removeAt(i)`, `removeRange(start, end)`, `fill(x)`, `reverse()`. Searching and sorting: `isSortedBy(less)`, `sortBy(less)`, `binarySearchBy(key, cmp)`. And `dispose()` frees the buffer, which the `@drop` extension calls for you when the vector goes out of scope.
+Its methods divide into a few families. Sizing and capacity: `new()`, `withCap(n)`, `reserve(n)`, `reserveExact(n)`, `shrinkToFit()`, `count()`, `isEmpty()`, `clear()`. Reading: `at(i)`, `atPtr(i)`, `atConst(i)`, `ptr()`, `constPtr()`, `front()`, `back()`, `contains(x)`. Writing: `push(x)`, `pop()`, `set(i, x)`, `insert(i, x)`, `removeAt(i)`, `removeRange(start, end)`, `fill(x)`, `reverse()`. Searching and sorting: `isSortedBy(less)`, `sortBy(less)`, `binarySearchBy(key, cmp)`. And `dispose()` frees the buffer, which the `drop` extension calls for you when the vector goes out of scope.
 
 `Arr<T, N>` is the fixed-size sibling, an array whose length is part of its type. It never allocates and never grows; it has `at`, `set`, `atPtr`, `front`, `back`, `fill`, `copyTo`, `copyFrom`, and `isEmpty`. Reach for `Arr` when the size is known at compile time and you want the allocation to disappear.
 
@@ -101,7 +101,7 @@ For key-value storage there are two structures, and choosing between them is a r
 
 `Map<K, V>` is a balanced binary search tree, ordered by a comparator you supply. It requires only that you can compare two keys.
 
-    import(lib) std::collections::map { Map };
+    import std::map { Map };
 
     i32 cmpI32(i32 a, i32 b) { return a - b; }
 
@@ -116,7 +116,7 @@ For key-value storage there are two structures, and choosing between them is a r
 
 `HashMap<K, V>` is the hash-table alternative: faster when you do not need ordering. It needs both a hash function and an equality function, because Coral does not guess them for you.
 
-    import(lib) std::collections::hashmap { HashMap };
+    import std::hashmap { HashMap };
 
     usize hashInt(i32 x) { return (usize)x; }
     bool eqInt(i32 a, i32 b) { return a == b; }
@@ -131,7 +131,7 @@ The shape of the API matches `Map`, `insert`, `get`, `getPtr`, `contains`, `remo
 
 The remaining collections each solve a focused problem. `Queue<T>` is a FIFO with `enqueue`, `dequeue`, and `peek` (plus `pushBack`/`popFront` spellings of the same operations). `Deque<T>` is a double-ended queue with `pushFront`/`pushBack`/`popFront`/`popBack`/`front`/`back`/`at`/`set`. `RingBuf<T>` is a fixed-capacity circular buffer whose distinguishing behaviour is deliberate: when it is full, `push` overwrites the oldest element rather than failing, which is exactly what a log tail or a rolling window wants. `PriorityQueue<T>` is a binary heap ordered by a *less* comparison, with `push`, `pop` (always the smallest), `peek`, and `clear`.
 
-    import(lib) std::collections::{ringbuf, priorityqueue};
+    import std::{ringbuf, priorityqueue};
 
     bool lessI32(i32 a, i32 b) { return a < b; }
 
@@ -143,9 +143,9 @@ The remaining collections each solve a focused problem. `Queue<T>` is a FIFO wit
 
 Two small structures round out the group. `Bitset` is a fixed-width bit array built with `Bitset::new(numBits)` and offering `set`, `clear`, `toggle`, `test`, `setAll`, `clearAll`, `countOnes`, `countZeros`, `hasAny`, `none`, `all`, and the bitwise `and`, `or`, `xor`, `not`. `Cache<K, V>` is a bounded LRU cache constructed as `Cache<K, V>::new(max, hashFn, eqFn)`: `insert` past the limit evicts the least-recently-used entry, `get` marks an entry as recently used, and `resize` changes the bound. A cache with a hit-count guarantee, in about a hundred lines.
 
-Finally, `std::collections::iter` turns the tedious loops into named operations over a `const Vec<T>*`: `map`, `filter`, `reduce`, `forEach`, `find`, `findIndex`, `hasAny`, `all`, `countIf`, `take`, `skip`, `slice`, `zip` (returning `Vec<Pair<T, U>>`), `unique`, `flatten`, `enumerate`, `sum`, `average`, `minBy`, and `maxBy`. And `std::collections::sort` holds the standalone sorters: `sortI32`, `sortusize`, `sortF64`, `sortBy(less)`, `reverse`, the `isSorted*` predicates, and `binarySearchI32`, `binarySearchusize`, `binarySearchBy`.
+Finally, `std::iter` turns the tedious loops into named operations over a `const Vec<T>*`: `map`, `filter`, `reduce`, `forEach`, `find`, `findIndex`, `hasAny`, `all`, `countIf`, `take`, `skip`, `slice`, `zip` (returning `Vec<Pair<T, U>>`), `unique`, `flatten`, `enumerate`, `sum`, `average`, `minBy`, and `maxBy`. And `std::sort` holds the standalone sorters: `sortI32`, `sortusize`, `sortF64`, `sortBy(less)`, `reverse`, the `isSorted*` predicates, and `binarySearchI32`, `binarySearchusize`, `binarySearchBy`.
 
-    import(lib) std::collections::iter { map, filter, sum };
+    import std::iter { map, filter, sum };
 
     Vec<i32> nums = Vec<i32>::new();
     nums.push(1); nums.push(2); nums.push(3); nums.push(4);
@@ -154,22 +154,22 @@ Finally, `std::collections::iter` turns the tedious loops into named operations 
     Vec<i32> evens   = filter(&nums, isEvenI32);
     println("sum = {}", sum(&nums));
 
-Everything that allocates has a `dispose`, and everything that has a `dispose` also has an `@drop` extension, so the compiler frees it at end of scope. The rule from Chapter16 holds here too: let values own their memory, and let `@drop` do the cleanup.
+Everything that allocates has a `dispose`, and everything that has a `dispose` also has an `drop` extension, so the compiler frees it at end of scope. The rule from Chapter16 holds here too: let values own their memory, and let `drop` do the cleanup.
 
 A.4 Text, Unicode, and Formatting
 
 Chapter17 covered much of this, so here is the map rather than the re-teaching. The `std::text` group contains `string`, `strutil`, `ascii`, `utf8`, `regex`, `uri` (and the build-system `crlb`).
 
-`String` is the owned, growable counterpart to `str`. Construct it with `String::new()`, `String::withCap(cap)`, `String::from(view)`, or `String::fromCstr(cstr)`. Grow it with `pushChar`, `pushByte`, `pushCodepoint`, `pushView`, `pushStr`, `pushCstr`, `pushRepeat`, `appendView`, and `insertView`. Inspect it with `asView`, `asCstr`, `asU8`, `at`, `isEmpty`, `equals`, `equalsView`, `compare`, `findChar`, `rfindChar`, `findView`, `startsWith`, `endsWith`, `containsView`, `substr`, `countChar`, and `codepointCount`. Transform it in place with `toUpper`, `toLower`, `reverse`, `trim`, `trimStart`, `trimEnd`, `truncate`, `replaceAll`, `padLeft`, and `padRight`. Split it with `splitByte(delim)` into a `Vec<str>`, and join with the static `String::join(sep, parts)`. `clone` duplicates; `free` releases; `@drop` calls `free`.
+`String` is the owned, growable counterpart to `str`. Construct it with `String::new()`, `String::withCap(cap)`, `String::from(view)`, or `String::fromCstr(cstr)`. Grow it with `pushChar`, `pushByte`, `pushCodepoint`, `pushView`, `pushStr`, `pushCstr`, `pushRepeat`, `appendView`, and `insertView`. Inspect it with `asView`, `asCstr`, `asU8`, `at`, `isEmpty`, `equals`, `equalsView`, `compare`, `findChar`, `rfindChar`, `findView`, `startsWith`, `endsWith`, `containsView`, `substr`, `countChar`, and `codepointCount`. Transform it in place with `toUpper`, `toLower`, `reverse`, `trim`, `trimStart`, `trimEnd`, `truncate`, `replaceAll`, `padLeft`, and `padRight`. Split it with `splitByte(delim)` into a `Vec<str>`, and join with the static `String::join(sep, parts)`. `clone` duplicates; `free` releases; `drop` calls `free`.
 
 `strutil` is the free-function layer over `str`. It gives you `split(view, delim, out, maxParts)` (writing into a caller-provided array) and `splitVec(view, delim)` (returning a `Vec<str>`), `trim`/`trimLeft`/`trimRight`, `startsWith`/`endsWith`/`contains`, `indexOf`/`indexOfChar`/`lastIndexOf` (each returning an `isize`, negative for "not found"), `replace`, `join`/`joinVec`, `substr`, and `equalsIgnoreCase`.
 
 `ascii` classifies and converts single bytes, `isAscii`, `isAsciiDigit`, `isAsciiAlpha`, `isAsciiAlnum`, `isAsciiHex`, `isAsciiSpace`, `toAsciiLower`, `toAsciiUpper`, `asciiDigitVal`, `asciiHexVal`, and also carries a small UTF-8 toolkit: `utf8ByteCount`, `utf8Decode`, `utf8Encode`, `utf16ToUtf8`, `utf8CountChars`, `utf8IsValid`. `utf8` is the fuller codepoint library: `encodeCodepoint`, `decodeCodepoint`, `codepointLen`, `countCodepoints`, `isValid`, `toLower`/`toUpper` (producing a `String`), `nextChar`, and `encodeChar`.
 
-Formatting splits between low-level helpers and the print family. The `std::fmt::fmt` module offers `formatInt(i64, radix, upper)`, `formatUint(u64, radix, upper)`, `formatFloat(f64, precision)`, `formatHex`, `formatHexUpper`, `formatBin`, `formatChar`, `padLeft`, `padRight`, `repeat`, `join`, and `joinVec`. One warning, and it is a real one: the function `fmt::format(str f, ...)` is currently a **stub**. It does not interpolate arguments. It walks the format string and simply *deletes* every `{}` it finds, returning the literal text with the placeholders removed. Do not use it expecting `printf`-style substitution. For real, formatted output, use the `std::io::ios` print family, which does interpolate.
+Formatting splits between low-level helpers and the print family. The `std::fmt` module offers `formatInt(i64, radix, upper)`, `formatUint(u64, radix, upper)`, `formatFloat(f64, precision)`, `formatHex`, `formatHexUpper`, `formatBin`, `formatChar`, `padLeft`, `padRight`, `repeat`, `join`, and `joinVec`. One warning, and it is a real one: the function `fmt::format(str f, ...)` is currently a **stub**. It does not interpolate arguments. It walks the format string and simply *deletes* every `{}` it finds, returning the literal text with the placeholders removed. Do not use it expecting `printf`-style substitution. For real, formatted output, use the `std::ios` print family, which does interpolate.
 
-    import(lib) std::io::ios { println, eprintln, print, vaprint };
-    import(lib) std::io::ios { _spaces, _repeat as rep, _hex, _bin, _fixed };
+    import std::ios { println, eprintln, print, vaprint };
+    import std::ios { _spaces, _repeat as rep, _hex, _bin, _fixed };
 
     println("name = {}, age = {}", "ada", 36);
     println("hex {} bin {}", _hex(255), _bin(5));
@@ -177,7 +177,7 @@ Formatting splits between low-level helpers and the print family. The `std::fmt:
 
 `println` and `print` write to stdout, `eprintln` and `eprint` to stderr, all taking a compile-time format string first with `{}` placeholders (`{{` and `}}` escape literal braces, `{..}` spreads a collection, and specifiers choose a rendering). `vaprint` is the value-only variant: no format string, every argument rendered in sequence. The manipulators `_spaces(n)`, `_repeat(ch, n)`, `_hex(v)`, `_bin(v)`, and `_fixed(v, precision)` are values you drop into a format list to control a particular field; the manipulator types themselves are module-internal, so the constructor is the public name you use. This is the pair of modules to keep straight: `ios` prints; `fmt` builds strings, and its variadic `format` is not finished.
 
-For pattern work, `std::text::regex` wraps POSIX regular expressions with `compile`, along with matching and search entry points, and `regexFlags(extended, icase, nosub)` to set behaviour; a `Regex` is freed via its `@drop`. For URLs, `std::text::uri` gives you a `Uri` struct whose fields are `scheme`, `userInfo`, `host`, `port`, `path`, `query`, and `fragment` (with `hasPort`), parsed by `Uri::parse(input)`. Hover over these in an editor and the resolved types are exactly these fields, which is one of the quiet conveniences of having the language server be the compiler.
+For pattern work, `std::regex` wraps POSIX regular expressions with `compile`, along with matching and search entry points, and `regexFlags(extended, icase, nosub)` to set behaviour; a `Regex` is freed via its `drop`. For URLs, `std::uri` gives you a `Uri` struct whose fields are `scheme`, `userInfo`, `host`, `port`, `path`, `query`, and `fragment` (with `hasPort`), parsed by `Uri::parse(input)`. Hover over these in an editor and the resolved types are exactly these fields, which is one of the quiet conveniences of having the language server be the compiler.
 
 A.5 I/O
 
@@ -193,8 +193,8 @@ A.5 I/O
 
 The `parse*` trio is worth internalising: each takes a `bool*` out-parameter that reports success, so you get a value and a validity flag in one call rather than a sentinel you might mistake for data.
 
-    import(lib) std::io::ios { readLine, parseI64 };
-    import(lib) std::text::string { String };
+    import std::ios { readLine, parseI64 };
+    import std::string { String };
 
     String line = String::new();
     if (readLine(&line)) {
@@ -203,15 +203,15 @@ The `parse*` trio is worth internalising: each takes a `bool*` out-parameter tha
         if (ok) println("read number {}", n);
     }
 
-`std::io::fs` is the filesystem layer, built on a `File` handle and a rich `IoError` variant. Open with `fileOpen(path, mode)` returning `Result<File, IoError>`; read with `fileRead`, write with `fileWrite`, seek with `fileSeek`, and close with `fileClose`. The convenience layer is what you will usually want: `readFileToString(path)` returns `Result<String, IoError>`, `writeFileFromString(path, data)` writes one, and `fileExists`, `statPath`, `getFileType`, `createDir`, `createDirRecursive`, `removeDir`, `deleteFile`, `renameFile`, and `canAccess` cover the rest. Directory walking uses `openDir`, `readDirEntry(&Dirent)`, and `closeDir`. `std::io::path` then manipulates path strings without touching the disk: `join`, `normalize`, `absolute`, `isAbsolute`, `parent`, `filename`, `stem`, `extension`, `hasExtension`, and `changeExtension`.
+`std::fs` is the filesystem layer, built on a `File` handle and a rich `IoError` variant. Open with `fileOpen(path, mode)` returning `Result<File, IoError>`; read with `fileRead`, write with `fileWrite`, seek with `fileSeek`, and close with `fileClose`. The convenience layer is what you will usually want: `readFileToString(path)` returns `Result<String, IoError>`, `writeFileFromString(path, data)` writes one, and `fileExists`, `statPath`, `getFileType`, `createDir`, `createDirRecursive`, `removeDir`, `deleteFile`, `renameFile`, and `canAccess` cover the rest. Directory walking uses `openDir`, `readDirEntry(&Dirent)`, and `closeDir`. `std::path` then manipulates path strings without touching the disk: `join`, `normalize`, `absolute`, `isAbsolute`, `parent`, `filename`, `stem`, `extension`, `hasExtension`, and `changeExtension`.
 
-    import(lib) std::io::fs { readFileToString };
-    import(lib) std::io::path { join };
+    import std::fs { readFileToString };
+    import std::path { join };
 
     String file = String::new();
     Result<String, IoError> r = readFileToString(join("config", "app.txt").asView(), &file);
 
-For running other programs, `std::io::process` gives you `spawn(cmd, args)` returning a `Process`, `waitFor` returning a `ProcessResult`, and the streaming `writeStdin`, `readStdout`, `readStderr`. When you want the simple case, run and collect the exit code, `run(cmd, args)` returns `Result<i32, IoError>`. `exit(code)` ends the program. `std::io::env` handles the environment with `get(name)` returning `Option<String>`, `getInto(name, &out)`, `set`, `unset`, and `all(&Vec<String>)`. `std::io::cmd` provides an `ArgParser` for command-line arguments, and `commandLine()` returns the program name. `std::io::term` writes ANSI escapes, colours, `cursorUp`/`cursorDown`/`cursorPos`, `clearScreen`, `clearLine`, cursor save/restore and show/hide, the raw material of a terminal UI without a UI library. `std::io::log` offers a `Logger` and a `LogLevel` variant. `std::io::temp` provides `TempFile` and `TempDir`, both self-deleting via `@drop`. `std::io::net` does TCP (`tcpConnect`, `tcpListen`, `tcpAccept`, `tcpSend`, `tcpRecv`, `tcpClose`) and UDP (`udpSocket`, `udpBind`, `udpSendTo`, `udpRecvFrom`, `udpClose`). `std::io::fios` and `std::io::bio` are the raw and buffered file layers beneath `fs`, and `bio` also exposes byte-order helpers `bswapU16`, `bswapU32`, `bswapU64`.
+For running other programs, `std::process` gives you `spawn(cmd, args)` returning a `Process`, `waitFor` returning a `ProcessResult`, and the streaming `writeStdin`, `readStdout`, `readStderr`. When you want the simple case, run and collect the exit code, `run(cmd, args)` returns `Result<i32, IoError>`. `exit(code)` ends the program. `std::env` handles the environment with `get(name)` returning `Option<String>`, `getInto(name, &out)`, `set`, `unset`, and `all(&Vec<String>)`. `std::cmd` provides an `ArgParser` for command-line arguments, and `commandLine()` returns the program name. `std::term` writes ANSI escapes, colours, `cursorUp`/`cursorDown`/`cursorPos`, `clearScreen`, `clearLine`, cursor save/restore and show/hide, the raw material of a terminal UI without a UI library. `std::log` offers a `Logger` and a `LogLevel` variant. `std::temp` provides `TempFile` and `TempDir`, both self-deleting via `drop`. `std::net` does TCP (`tcpConnect`, `tcpListen`, `tcpAccept`, `tcpSend`, `tcpRecv`, `tcpClose`) and UDP (`udpSocket`, `udpBind`, `udpSendTo`, `udpRecvFrom`, `udpClose`). `std::fios` and `std::bio` are the raw and buffered file layers beneath `fs`, and `bio` also exposes byte-order helpers `bswapU16`, `bswapU32`, `bswapU64`.
 
 A.6 Parsing
 
@@ -219,7 +219,7 @@ A.6 Parsing
 
 JSON is the most developed. `parseJson(input)` returns `Result<JsonValue, ParseError>`, and `serialize(&value)` writes one back out. `JsonValue` is a struct with a `JsonType` tag, `Null`, `Bool`, `I64`, `F64`, `String`, `Array`, `Object`, and the corresponding payload fields: `boolVal`, `i64Val`, `f64Val`, `strVal`, a `Vec<JsonValue> arrVal`, and a `Vec<JsonPair> objVal`, plus constructors like `JsonValue::i64Val(n)`, `stringVal(s)`, `arrayVal()`, and `objectVal()`.
 
-    import(lib) std::parser::json { parseJson, serialize, JsonValue, JsonType };
+    import std::json { parseJson, serialize, JsonValue, JsonType };
 
     Result<JsonValue, ParseError> r = parseJson(text);
     if (r.isOk()) {
@@ -233,15 +233,15 @@ JSON is the most developed. `parseJson(input)` returns `Result<JsonValue, ParseE
 
 This is a genuine correction to an old habit: JSON here is a tagged struct plus an enum, not a recursive variant. You switch on `v.type` and read the matching field; you do not pattern-match nested variants.
 
-The rest of the group follows the same rhythm. `std::parser::csv` provides a `CsvReader` for delimited records. `std::parser::ini` provides `IniFile` and `IniSection` with lookup and iteration methods, and its own string hashing helpers for the common `HashMap<String, String>` case. `std::parser::toml` gives `parseToml` → `Result<TomlDoc, ParseError>`, where `TomlDoc` holds `TomlPair`s and each value is a `TomlValue` tagged by `TomlValueType`. `std::parser::xml` gives `parseXml` and `serializeXml` over an `XmlNode` tree with `XmlAttribute`s and an `XmlNodeType` tag. And `std::parser::uuid` offers `uuidV4()` to generate a random UUID and `parseUuid(s)` → `Result<Uuid, ParseError>` to read one back.
+The rest of the group follows the same rhythm. `std::csv` provides a `CsvReader` for delimited records. `std::ini` provides `IniFile` and `IniSection` with lookup and iteration methods, and its own string hashing helpers for the common `HashMap<String, String>` case. `std::toml` gives `parseToml` → `Result<TomlDoc, ParseError>`, where `TomlDoc` holds `TomlPair`s and each value is a `TomlValue` tagged by `TomlValueType`. `std::xml` gives `parseXml` and `serializeXml` over an `XmlNode` tree with `XmlAttribute`s and an `XmlNodeType` tag. And `std::uuid` offers `uuidV4()` to generate a random UUID and `parseUuid(s)` → `Result<Uuid, ParseError>` to read one back.
 
 A.7 Math, Randomness, and Geometry
 
-`std::math::math` is a direct binding to the C math library: `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `sinh`, `cosh`, `tanh`, `sqrt`, `cbrt`, `pow`, `exp`, `log`, `log2`, `log10`, `floor`, `ceil`, `round`, `fabs`, `fmod`, `hypot`, `erf`, `erfc`, `tgamma`, `lgamma`. On top of those it adds constants, `pi`, `e`, `tau`, `srt2` (and the functions `piF`, `eF`, `sqrt2F`), plus angles (`degToRad`, `radToDeg`), clamping (`clampI64`, `clampU64`, `clampF64`), interpolation (`lerp`, `invLerp`, `mapRange`, `add`, `sub`, `mul`, `div`), min/max (`minI64`, `maxI64`, `minU64`, `maxU64`, `minF64`, `maxF64`), `absI64`, `absF64`, `signI64`, `signF64`, `truncF`, `isFinite`, and `isNan`.
+`std::math` is a direct binding to the C math library: `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `sinh`, `cosh`, `tanh`, `sqrt`, `cbrt`, `pow`, `exp`, `log`, `log2`, `log10`, `floor`, `ceil`, `round`, `fabs`, `fmod`, `hypot`, `erf`, `erfc`, `tgamma`, `lgamma`. On top of those it adds constants, `pi`, `e`, `tau`, `srt2` (and the functions `piF`, `eF`, `sqrt2F`), plus angles (`degToRad`, `radToDeg`), clamping (`clampI64`, `clampU64`, `clampF64`), interpolation (`lerp`, `invLerp`, `mapRange`, `add`, `sub`, `mul`, `div`), min/max (`minI64`, `maxI64`, `minU64`, `maxU64`, `minF64`, `maxF64`), `absI64`, `absF64`, `signI64`, `signF64`, `truncF`, `isFinite`, and `isNan`.
 
-`std::math::random` provides both stateless and seeded generators. The free functions `nextU64`, `nextU32`, `nextRange(lo, hi)`, and `nextF64` use a shared source; `XorShift32` and `Pcg32` are structs you instantiate when you want a generator you control and can seed reproducibly.
+`std::random` provides both stateless and seeded generators. The free functions `nextU64`, `nextU32`, `nextRange(lo, hi)`, and `nextF64` use a shared source; `XorShift32` and `Pcg32` are structs you instantiate when you want a generator you control and can seed reproducibly.
 
-`std::math::vector` and `std::math::matrix` are small linear-algebra libraries: `Vec2`, `Vec3`, `Vec4` with vector operations, and `Mat2`, `Mat3`, `Mat4` with matrix operations; `std::math::complex` defines a `Complex` type. They are the building blocks for graphics and simulation rather than a full numerical package.
+`std::vector` and `std::matrix` are small linear-algebra libraries: `Vec2`, `Vec3`, `Vec4` with vector operations, and `Mat2`, `Mat3`, `Mat4` with matrix operations; `std::complex` defines a `Complex` type. They are the building blocks for graphics and simulation rather than a full numerical package.
 
 A.8 Time and Duration
 
@@ -249,7 +249,7 @@ Two modules handle time. `std::time` is the clock: it tells you what time it is 
 
 `std::time` defines two plain value structs, `Timespec { i64 sec; i64 nsec; }` and `Timeval { i64 sec; i64 usec; }`, plus the functions that fill them:
 
-    import(lib) std::time { Timespec, nowMonotonic, sleepMs, subTimespec, timespecToF64 };
+    import std::time { Timespec, nowMonotonic, sleepMs, subTimespec, timespecToF64 };
 
     Timespec t0 = nowMonotonic();   // monotonic clock, never jumps backward
     sleepMs(10u);
@@ -260,7 +260,7 @@ Two modules handle time. `std::time` is the clock: it tells you what time it is 
 
 `std::duration` wraps that arithmetic in a type. A `Duration` is a signed span stored as `(sec, nsec)` and always normalized so `0 <= nsec < 1_000_000_000`:
 
-    import(lib) std::duration { Duration, seconds, millis };
+    import std::duration { Duration, seconds, millis };
 
     Duration timeout = seconds(2).add(millis(500));
     if (timeout.gt(seconds(1))) { /* ... */ }
@@ -274,15 +274,15 @@ A.9 Memory
 
 `std::memory` is where the abstract collections meet the actual heap. The neutral names you will use most are the generic allocation functions in `std::mman`: `alloc<T>(count)`, `dealloc<T>(ptr)`, `realloc<T>(ptr, newCount)`, plus `copy<T>`, `move<T>`, `zero<T>`, and `equal<T>` for element-wise operations. These are what `Vec`, `HashMap`, and the rest call internally, and they are what you call when you write a container yourself. `std::mman` also defines the `Allocator` struct and a small zoo of allocations strategies: `FixedBufferAllocator` (allocate into a fixed block), `StackFallbackAllocator`, `ArenaAllocator` (allocate freely, free everything at once), `PoolAllocator` (fixed-size slots), `ScopeAlloc`, `LoggingAllocator` (wraps another allocator and records usage), and the built-in `libcAllocator`, `miAllocator`, `cAllocator`, `pageAllocator`, plus `pageSize`. `std::allocator` is the same module reached by its short name.
 
-Above that sits higher-level memory management. `std::memory::allocators` holds the named allocator implementations, a general `Allocator`, `tlsf` (a two-level segregated fit allocator in `std::memory::allocators::tlsf`), and `MiAlloc` in `std::memory::allocators::mimalloc`. `std::memory::pool` gives a typed `Pool<T>` for recycling fixed-size objects. `std::memory::shared_ptr` and `std::memory::smart_ptr` provide `SharedPtr<T>` (reference-counted) and `SmartPtr<T>` (unique ownership), each with an `@drop` extension so ownership is freed automatically. `std::intrinsics` (the short name for `std::memory::intrinsics`) exposes the rawest operations: `memcpy`, `memmove`, `memset`, `memcmp`, `mmap`, and `munmap`, the last two mapping pages directly from the operating system when you need memory outside the normal heap.
+Above that sits higher-level memory management. `std::allocators` holds the named allocator implementations, a general `Allocator`, `tlsf` (a two-level segregated fit allocator in `std::allocators::tlsf`), and `MiAlloc` in `std::allocators::mimalloc`. `std::pool` gives a typed `Pool<T>` for recycling fixed-size objects. `std::shared_ptr` and `std::smart_ptr` provide `SharedPtr<T>` (reference-counted) and `SmartPtr<T>` (unique ownership), each with an `drop` extension so ownership is freed automatically. `std::intrinsics` (the short name for `std::intrinsics`) exposes the rawest operations: `memcpy`, `memmove`, `memset`, `memcmp`, `mmap`, and `munmap`, the last two mapping pages directly from the operating system when you need memory outside the normal heap.
 
-Start with `alloc<T>` and the collections. Reach for the allocator structs only when you have a specific performance or lifetime problem they solve; the whole point of `@drop` and the owning types is that most programs never need to touch this layer by hand.
+Start with `alloc<T>` and the collections. Reach for the allocator structs only when you have a specific performance or lifetime problem they solve; the whole point of `drop` and the owning types is that most programs never need to touch this layer by hand.
 
 A.10 Cryptography and Hashing
 
 `std::crypto` covers the common primitives. `sha256` offers a streaming `Sha256` struct and a one-shot `hash(data, len, digest)`. `hmac` provides `HmacSha256` and the one-shot `hmacSha256(key, keyLen, msg, msgLen, outDigest)`. `aes` provides `Aes256` and `Aes128`. For encodings, `base64` gives `encodeB64`, `encodeToString`, and `decode`; `hex` gives `encodeHx`, `encodeToString`, `decode`, and `isValid` for hex strings. `crc` provides `crc32` and `crc64`, `hash` provides fast non-cryptographic hashes, `fnv1a`, `fnv1aStr`, `mur./mvmur3`, `wyhash`, `wyhashStr`, and `hashCombine` for folding one hash into another, and `bloom` provides a `Bloom` filter.
 
-    import(lib) std::crypto::sha256 { hash };
+    import std::sha256 { hash };
 
     u8 digest[32];
     hash((const u8*)C"hello", 5, digest);
@@ -291,11 +291,11 @@ A word of caution that belongs in any introduction: these are building blocks, n
 
 A.11 Concurrency
 
-`std::concurrent` is the threading group. `std::concurrent::thread` defines the `Thread` handle, with `threadCreate(fn, arg)` returning `Result<Thread, ThreadError>`, `threadJoin`, `threadExit`, `threadCurrent`, a `ConditionVar`, and the atomics `AtomicU64` and `AtomicU32`. `mutex`, `rwlock`, and `semaphore` provide a `Mutex`, a `RwLock`, and a `Semaphore`. `threadpool` provides a `ThreadPool`. `signal` exposes the POSIX signal numbers and helpers `handle`, `ignore`, `defaultHandler`, `sendSig`, and `raiseSig`. And `async` is the largest piece: a `Future` type, `init()` to bring up the runtime, `spawn(fn, arg)` and `await(f)` for tasks, `sleep(ms)`, `run()`, `runOnce()`, `poolRun(pool, fn, arg)`, a fiber stack size `defaultFiberStackSize`, and an `AsyncChannel` for message passing between tasks. As with memory, the layers above, thread pool, async, are the ones to use once you have a reason; a plain `threadCreate` plus a `Mutex` covers more than people expect.
+`std::concurrent` is the threading group. `std::thread` defines the `Thread` handle, with `threadCreate(fn, arg)` returning `Result<Thread, ThreadError>`, `threadJoin`, `threadExit`, `threadCurrent`, a `ConditionVar`, and the atomics `AtomicU64` and `AtomicU32`. `mutex`, `rwlock`, and `semaphore` provide a `Mutex`, a `RwLock`, and a `Semaphore`. `threadpool` provides a `ThreadPool`. `signal` exposes the POSIX signal numbers and helpers `handle`, `ignore`, `defaultHandler`, `sendSig`, and `raiseSig`. And `async` is the largest piece: a `Future` type, `init()` to bring up the runtime, `spawn(fn, arg)` and `await(f)` for tasks, `sleep(ms)`, `run()`, `runOnce()`, `poolRun(pool, fn, arg)`, a fiber stack size `defaultFiberStackSize`, and an `AsyncChannel` for message passing between tasks. As with memory, the layers above, thread pool, async, are the ones to use once you have a reason; a plain `threadCreate` plus a `Mutex` covers more than people expect.
 
 A.12 Testing
 
-The library ships a small test harness in `std::testing::test` (a separate module rather than part of the `std` umbrella): `_testBegin(name)`, `_testEnd()`, `_testFail(msg)`, the assertions `assertEq`, `assertEqStr`, `assertTrue`, `assertFalse`, `assertNull`, `assertNotNull`, and the summary helpers `testSummary()` and `testAllPassed()`, with a `TestResult` type. It is intentionally minimal, no fixtures, no mocking, no discovery framework, which is the right size for unit tests of the library itself and for small programs. If your needs outgrow it, the parser and process modules are enough to build whatever harness you prefer. (These modules are present in the tree but not yet wired into the umbrella `std` module, so check how your build exposes them before importing.)
+The library ships a small test harness in `std::test` (a separate module rather than part of the `std` umbrella): `_testBegin(name)`, `_testEnd()`, `_testFail(msg)`, the assertions `assertEq`, `assertEqStr`, `assertTrue`, `assertFalse`, `assertNull`, `assertNotNull`, and the summary helpers `testSummary()` and `testAllPassed()`, with a `TestResult` type. It is intentionally minimal, no fixtures, no mocking, no discovery framework, which is the right size for unit tests of the library itself and for small programs. If your needs outgrow it, the parser and process modules are enough to build whatever harness you prefer. (These modules are present in the tree but not yet wired into the umbrella `std` module, so check how your build exposes them before importing.)
 
 A.13 Miscellaneous
 
@@ -307,7 +307,7 @@ A tour is as much about edges as about the middle, so here are a few boundaries 
 
 There is no calendar. `std::time` gives you clocks and `std::duration` gives you spans, but nothing in the library turns an epoch second into a year, month, and day, and nothing knows about timezones or daylight-saving rules. If you need a human-readable date, compute it yourself from `unixSeconds()`, or reach for `platform::libc`'s C time functions (`localtime`, `gmtime`, `strftime`) and accept the C-shaped interface.
 
-Formatting also stops short of what the name suggests. `std::fmt::format` is a stub: it deletes `{}` placeholders and substitutes nothing. Use the `std::io::ios` print family for real formatted output.
+Formatting also stops short of what the name suggests. `std::format` is a stub: it deletes `{}` placeholders and substitutes nothing. Use the `std::ios` print family for real formatted output.
 
 And a few whole categories are simply absent. There is no HTTP client, no serialization framework beyond the parsers, no Unicode collation or locale-aware case mapping, and no rich-text or date-formatting layer. The library is deep where systems work lives, memory, I/O, concurrency, parsing, crypto, and thin where a third-party package would do the job better. When you find a gap, that is the intended shape, not a missing piece.
 
@@ -315,7 +315,7 @@ A.15 Exercises
 
 1. Organisation. Name the three top-level groups under `lib/` and say what each is responsible for. Then explain, in your own words, why `std/x86_64/linux/lib.crl` exists separately from the root `std/lib.crl`.
 
-2. Shortcuts. A program writes `import(lib) std::vec { Vec };`. Trace that name through the root `std/lib.crl` to the file that actually defines `Vec<T>`. Then write the equivalent import using the long `std::collections` path.
+2. Shortcuts. A program writes `import std::vec { Vec };`. Trace that name through the root `std/lib.crl` to the file that actually defines `Vec<T>`. Then write the equivalent import using the long `std::collections` path.
 
 3. Vec. Create a `Vec<i32>`, push five values, remove one in the middle, reverse it, and print the result. Then sort it with `sortBy` and confirm with `isSortedBy`. Which call frees the buffer, and who calls it?
 

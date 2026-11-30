@@ -10,7 +10,7 @@ A recipe card reading "add ___ cups of flour" is a template: fill the blank and 
 
 A trait is the socket: a named set of method signatures a type promises to satisfy. A generic is the recipe: a function or type with a blank the compiler fills per use. This chapter covers traits and extend blocks; the next covers generics.
 
-A trait is a list of method signatures, optionally with default bodies. A type satisfies it by providing those methods in an extend block. There is no inheritance, no class hierarchy, and no virtual table unless you ask with `any Trait`. This chapter covers declaring and using traits, the built-in `@drop` and `@toStr`, and when to disable automatic behaviour.
+A trait is a list of method signatures, optionally with default bodies. A type satisfies it by providing those methods in an extend block. There is no inheritance and no class hierarchy; polymorphism is compile-time only. This chapter covers declaring and using traits, the built-in `drop` and `toStr`, and when to disable automatic behaviour.
 
 6.1 Methods and Extend: Putting Behaviour Next to Data
 
@@ -60,54 +60,36 @@ That split is the seed of everything that follows. In a class-based language, on
 
 `pub` on an extend block makes its methods visible outside the module; without it, they are private to the file.
 
-6.2 const Methods: A Promise That You Will Not Change Anything
+6.2 Read-Only Views: const Pointers
 
-A `const` method promises not to change the receiver, so it is safe on a value the caller considers read-only.
+Coral has no `const` methods; the read-only promise lives on the pointer instead. A `const Point*` is a view that may read but not write:
 
-Write it with `#[[const]]` above the signature or `const` after the parameter list. Both spellings mean the same thing:
+    import std::ios { println };
 
-    pub extend Point {
-        #[[const]]
-        f64 magnitudeSquared() {
-            return self.x * self.x + self.y * self.y;
-        }
+    void describe(const Point* p) {
+        println("point at {}, {}", p->x, p->y);   // reads are fine
+        // p->x = 0.0;                           // error: cannot write through a const pointer
     }
 
-    // exactly the same meaning
-    pub extend Point {
-        f64 magnitudeSquared() const {
-            return self.x * self.x + self.y * self.y;
-        }
-    }
+Field reads pass and writes fail through the const pointer, and a method that mutates `self` cannot be called on it. Pass `const T*` into functions that must not mutate; keep mutating operations on the plain `T*`.
 
-Pick one spelling; the compiler treats them identically. The promise has teeth: a const method that assigns to `self` or its fields is an error at the assignment.
+6.3 Type-Level Methods: Functions with No Instance
+
+Some operations belong to a type, not a value. "Make a point at the origin" is something Point produces. Coral spells those as methods with no `self`, and you call them on the type with `::`:
 
     pub extend Point {
-        f64 bad() const {
-            self.x = 0.0;      // error: cannot mutate self in a const method
-            return self.y;
-        }
-    }
-
-This lets a caller reason locally. Given a `const Point*`, the compiler allows `magnitudeSquared` and refuses `translate`. Diagnostics are in the E10xx range, the same family as `const` on a parameter or pointer.
-
-6.3 Static Methods and Constructors
-
-Some operations belong to a type, not a value. "Make a point at the origin" is something Point produces. Coral spells those `static`, with no `self` because there is no instance:
-
-    pub extend Point {
-        static Point new(f64 x, f64 y) {
+        Point new(f64 x, f64 y) {
             return Point { .x = x, .y = y };
         }
 
-        static Point origin() {
+        Point origin() {
             return Point { .x = 0.0, .y = 0.0 };
         }
     }
 
-A static method works before any value exists. `Point::origin()` uses `::`; `p.magnitude()` uses `.`, a visible signal that no existing value is involved.
+There is no `static` keyword; the method simply has no `self`. `Point::origin()` uses `::`; `p.magnitude()` uses `.`, a visible signal that no existing value is involved.
 
-Constructors are static methods by convention, with `new` the customary name. Call statics with `::` and instance methods with `.`; the distinction is visible at every call site.
+Constructors are type-level methods by convention, with `new` the customary name. Call type-level methods with `::` and instance methods with `.`; the distinction is visible at every call site.
 
 The language would rather your code declare what it is doing than leave the reader to infer it.
 
@@ -131,7 +113,7 @@ A trait may also carry default implementations, the one place it holds logic. A 
     trait Named {
         str name();
         str describe() {
-            return "an object named " + self.name();
+            return self.name();
         }
     }
 
@@ -207,7 +189,7 @@ Inherent methods are the type's own features; trait methods are promises made to
     }
 
     pub extend<T> Stack<T> {
-        static Stack<T> new() {
+        Stack<T> new() {
             return Stack<T> { .items = Vec<T>::new() };
         }
 
@@ -219,7 +201,7 @@ Inherent methods are the type's own features; trait methods are promises made to
             return self.items.pop();
         }
 
-        bool isEmpty() const {
+        bool isEmpty() {
             return self.items.isEmpty();
         }
     }
@@ -253,19 +235,19 @@ Inside `unwrap`, the `Ok` field and the return type are both `T`, so the compile
 
 Both directions are common. A generic type can implement a non-generic trait (a container becomes iterable regardless of contents). A non-generic type can implement a generic trait (a type joins a family parameterised by element type).
 
-6.8 The Built-In Traits: @drop and @toStr
+6.8 The Built-In Traits: drop and toStr
 
-Coral defines a few traits in the language, spelled with `@`. `@drop` and `@toStr` are wired in automatically. `@drop` is called at the right moment; `@toStr` is found by the formatter. You opt in with an ordinary extend block; the magic is on the compiler's side.
+Coral defines a few traits in the language, spelled bare, by name alone; `drop` and `toStr` are compiler-known. `drop` is called at the right moment; `toStr` is found by the formatter. You opt in with an ordinary extend block; the magic is on the compiler's side.
 
-RAII, and why @drop exists
+RAII, and why drop exists
 
-Start with `@drop`, the destructor trait. In C, opening a file, locking a mutex, or allocating a buffer means remembering to close, unlock, and free on every exit path. RAII (resource acquisition is initialisation) ties a resource's lifetime to a variable's scope, releasing it on every exit path.
+Start with `drop`, the destructor trait. In C, opening a file, locking a mutex, or allocating a buffer means remembering to close, unlock, and free on every exit path. RAII (resource acquisition is initialisation) ties a resource's lifetime to a variable's scope, releasing it on every exit path.
 
 RAII is a bargain the language keeps: a variable takes ownership on acquisition and releases it when its scope ends, whether by normal finish, early return, or error path.
 
-Coral expresses RAII as a trait. A type that implements `@drop` provides `void drop()`, and the compiler invokes it when a value goes out of scope:
+Coral expresses RAII as a trait. A type that implements `drop` provides `void drop()`, and the compiler invokes it when a value goes out of scope:
 
-    pub extend FileHandle : @drop {
+    pub extend FileHandle : drop {
         void drop() {
             close(self.fd);
         }
@@ -282,25 +264,27 @@ The contract is `void drop()`, no parameters, no return. A FileHandle local is c
 
 You never wrote `source.drop()` or `dest.drop()`, and you should not. Cleanup happens at a place you can point at: the closing brace.
 
-Which types should implement `@drop`? One that owns a resource: a heap buffer, file, lock, or socket. A bundle of numbers like a Point should not; an empty `drop` is noise. Implement `@drop` exactly when the type owns something that must be given back.
+Which types should implement `drop`? One that owns a resource: a heap buffer, file, lock, or socket. A bundle of numbers like a Point should not; an empty `drop` is noise. Implement `drop` exactly when the type owns something that must be given back.
 
-@toStr: teaching a type to print itself
+toStr: teaching a type to print itself
 
-`@toStr` is the formatting trait. A type that implements it can be printed or converted to a `str`, and the compiler finds the implementation at the call site:
+`toStr` is the formatting trait. A type that implements it can be printed or converted to a `str`, and the compiler finds the implementation at the call site:
 
-`@toStr` teaches a type to describe itself as text. With it, `println("{}", p)` knows exactly what to render.
+`toStr` teaches a type to describe itself as text. With it, `println("{}", p)` knows exactly what to render.
 
-    pub extend Point : @toStr {
+    import std::fmt { format };
+
+    pub extend Point : toStr {
         str toStr() {
-            return "Point(" + formatFloat(self.x) + ", " + formatFloat(self.y) + ")";
+            return format("Point({}, {})", self.x, self.y).asView();
         }
     }
 
-With this conformance, `println("{}", point)` dispatches to `Point::toStr`. `std::io::ios` documents `toStr` as an inbuilt trait like `@drop`; the `any toStr` case in the formatter auto-wires the call.
+With this conformance, `println("{}", point)` dispatches to `Point::toStr`. `std::ios` documents `toStr` as an inbuilt trait like `drop`; the `any toStr` case in the formatter auto-wires the call.
 
 6.9 RAII in Practice, and How to Opt Out
 
-Automatic cleanup is the right default, but it is not free. The compiler must track every local that implements `@drop` and generate cleanup on every path out of scope. Most application code should leave it on. Some code, the standard library above all, manages memory by hand and does not want generated destructors. Coral offers three opt-outs: one variable, one block, or a whole file. Choosing wrong means a double free or a leak.
+Automatic cleanup is the right default, but it is not free. The compiler must track every local that implements `drop` and generate cleanup on every path out of scope. Most application code should leave it on. Some code, the standard library above all, manages memory by hand and does not want generated destructors. Coral offers three opt-outs: one variable, one block, or a whole file. Choosing wrong means a double free or a leak.
 
 The opt-outs say "I will handle this cleanup myself" over increasingly broad areas. They exist for hand-managed code; beginners rarely need them.
 
@@ -316,9 +300,9 @@ The opt-outs say "I will handle this cleanup myself" over increasingly broad are
 
 With it present, the compiler resolves no drop methods for locals and emits no unwind calls; ownership is manual, through `free` or `dispose`. Every file in the standard library and compiler sources carries it. First, intent: library code frees bytes deliberately, without hidden destructors. Second, build speed: resolving and emitting drops is work the library has declined.
 
-A file without `#[[no_drop_all]]` gets automatic RAII for any local whose type implements `@drop`. Library code opts out, application code opts in. The attribute rides on each declaration, so a library file merged into a user's build unit keeps its setting.
+A file without `#[[no_drop_all]]` gets automatic RAII for any local whose type implements `drop`. Library code opts out, application code opts in. The attribute rides on each declaration, so a library file merged into a user's build unit keeps its setting.
 
-Inside a `#[[no_drop_all]]` file, destructors are never called for you, so a type that owns memory must free it explicitly. The std's `String` is the pattern: a `free()` method plus a separate `@drop` conformance for user code:
+Inside a `#[[no_drop_all]]` file, destructors are never called for you, so a type that owns memory must free it explicitly. The std's `String` is the pattern: a `free()` method plus a separate `drop` conformance for user code:
 
     pub struct String {
         u8* ptr;
@@ -329,7 +313,7 @@ Inside a `#[[no_drop_all]]` file, destructors are never called for you, so a typ
         }
     }
 
-    pub extend String : @drop {
+    pub extend String : drop {
         void drop() { self.free(); }
     }
 
@@ -405,7 +389,7 @@ E1301, explicit call to a drop method disallowed. Writing `x.drop()` is an error
         h.closeNow();           // explicit cleanup, and RAII was told to stand down
     }
 
-E1302, no drop on a type whose size varies with comptime conditions. A fixed-layout destructor cannot be sound when the size is unknown until the comptime block resolves. The fix is to give the type a fixed size, or manage it without `@drop`.
+E1302, no drop on a type whose size varies with comptime conditions. A fixed-layout destructor cannot be sound when the size is unknown until the comptime block resolves. The fix is to give the type a fixed size, or manage it without `drop`.
 
 E1303, field moved out before the drop runs. Removing a field and leaving the struct to be dropped would run the destructor on partially uninitialised memory:
 
@@ -421,197 +405,155 @@ E1303, field moved out before the drop runs. Removing a field and leaving the st
 
 The fix is to drop or transfer the whole value, or to replace the moved field with a valid one before the scope ends.
 
-E1304, a capability used through a type parameter. A generic body may call any operation on a `T`, but the compiler checks that the operation exists only at instantiation. Ask a generic to print its `T` (needing `@toStr`), then instantiate with a type that lacks it; the error names that type:
+E1304, a capability used through a type parameter. A generic body may call any operation on a `T`, but the compiler checks that the operation exists only at instantiation. Ask a generic to print its `T` (needing `toStr`), then instantiate with a type that lacks it; the error names that type:
 
     void printer<T>(T value) {
-        println("{}", value);   // fine here; each instantiation must supply @toStr
+        println("{}", value);   // fine here; each instantiation must supply toStr
     }
 
-    struct Opaque { i32 id; }   // no @toStr
+    struct Opaque { i32 id; }   // no toStr
 
     printer(Opaque { .id = 1 });  // error E1304: Opaque has no toStr capability
 
-Coral does not let you write the requirement on the signature; there is no `T : @toStr` bound. The requirement is a property of the body, enforced at each instantiation. To check it directly, inspect the type in a `comptime` block, as Chapter7 shows.
+Coral does not let you write the requirement on the signature; there is no `T : toStr` bound. The requirement is a property of the body, enforced at each instantiation. To check it directly, inspect the type in a `comptime` block, as Chapter7 shows.
 
 Together: every automatic drop happens and is not called by hand (E1301), is on a fixed-layout type (E1302), receives every field it expects (E1303), and has the capabilities a generic relies on (E1304).
 
-6.10 Dynamic Dispatch: any Trait
+6.10 The Boundary: What Coral Does Not Have
 
-Every conformance so far has been static: with the concrete type known, `area` resolves to one implementation with no runtime lookup. When the concrete type is unknown, as in a mixed list of circles and squares, use `any Trait`.
+Every conformance so far has been static: with the concrete type known, `area` resolves to one implementation with no runtime lookup. Other languages answer the heterogeneous case — a mixed list of circles and squares, a plugin registry — with trait objects: a fat pointer plus a method table, dispatched at runtime. Coral does not have that. `any Trait` exists only as a comptime type test in `switch` patterns; there is no `any Shape` value type, no vtable, and no container that holds different types behind a common interface.
 
-A universal remote controls any television that speaks the standard signal. It holds a reference to one plus enough knowledge to send commands; which television is decided when you point it.
+The honest alternatives are a tagged struct for heterogeneous data and function pointers for "call this later":
 
-`any Shape` means "some kind of shape, found out at runtime." The value carries the object and a way to reach its Shape methods, so one loop handles a Circle and a Square without being rewritten.
+    import std::vec { Vec };
 
-    Vec<any Shape> shapes = Vec<any Shape>::new();
-    shapes.push(Circle { .radius = 1.0 });
-    shapes.push(Square { .side = 2.0 });
+    enum NodeKind { File, Dir }
 
-    for (any Shape s : shapes) {
-        println("area = {}", s.area());
+    struct Node {
+        NodeKind kind;
+        str name;
+        Vec<Node> kids;      // empty for files
     }
 
-An `any Shape` value is a fat pointer: a reference to the value and a reference to its Shape implementation. `s.area()` dispatches through the second. This is a trait object, the dynamic half of polymorphism: the call site does not know the concrete type.
+Every node is a `Node`; `kind` says which case, and a `switch` on `kind` recovers per-case behaviour the compiler can check for exhaustiveness.
 
-A trait object costs an extra indirection per call and generally cannot be inlined across the boundary. It is a pointer-sized pair, twice the space of a plain reference. It carries only the trait's methods: through `any Shape` you can call `area` and `perimeter`, but not a Square-only method. The trait is the window.
+    struct PluginEntry {
+        str name;
+        void() run;
+        void() shutdown;
+    }
 
-Keep dynamic dispatch at boundaries where the concrete type is genuinely unknown: a heterogeneous collection, a plugin registry, a callback. Keep internals static. A generic `T` constrained to Shape is just as capable with no indirection when the compiler sees the type; use `any Shape` only when it cannot. Both share the trait, so switching changes one signature.
-
-Coral has no `as` cast; write a conversion with the target type in parentheses, as in `(Circle)x`. The wildcard in a pattern is `else`, never an underscore. In a `switch` over `any Shape`, handle what you need and let `else` catch the rest.
+A `void()` field holds a function; calling it is `entry.run()`. The registry stores function pointers, not objects, and concrete plugin types never appear in its type.
 
 6.11 Static Polymorphism with Generics
 
-A generic function works for every type that can do what its body asks. The body is the requirement: `sum += s.area()` works for any `T` with an `area` method. There is no bound clause:
+A generic function works for every type that can do what its body asks. The body is the requirement: write `sum += areaOf(s)` and the function works for any `T` the caller can supply an accessor for. There is no bound clause:
 
-    f64 totalArea<T>(Vec<T> shapes) {
+    import std::vec { Vec };
+
+    f64 totalArea<T>(Vec<T> shapes, f64(T) areaOf) {
         f64 sum = 0.0;
         for (T s : shapes) {
-            sum += s.area();
+            sum += areaOf(s);
         }
         return sum;
     }
 
-The compiler fills the blank separately for each type you use, so each version is as fast as one written by hand. The blank is `<T>`, covered next chapter.
+A generic cannot call methods on `T`; the operation arrives as a function parameter, the same shape `iter::map` uses. Each caller passes its own accessor: `totalArea<Circle>(circles, circleArea)`.
 
-Inside `totalArea`, `s.area()` is checked at instantiation. With `Vec<Circle>`, the compiler generates `totalArea<Circle>` with a direct call to `Circle::area`. With `Vec<str>`, the error names `str` as missing the operation.
-
-This is static polymorphism, and it is free. `totalArea` is monomorphised for each `T`: no vtable, no indirection, no dispatch, no runtime type checking. Prefer a generic when the types are known at compile time; use `any Trait` otherwise.
-
-    // static: monomorphised, direct calls, chosen at compile time
-    f64 totalArea<T>(Vec<T> shapes) { ... }
-
-    // dynamic: one function, indirect calls, chosen at runtime
-    f64 totalAreaDyn(Vec<any Shape> shapes) {
-        f64 sum = 0.0;
-        for (any Shape s : shapes) {
-            sum += s.area();
-        }
-        return sum;
-    }
-
-The first cannot accept a mixed vector because `T` must be a single type. The second can, because every element is `any Shape`. Homogeneous and known at compile time means a generic; heterogeneous or runtime-known means `any`.
+This is static polymorphism, and it is free. `totalArea` is monomorphised per `T`: no vtable, no indirection, no dispatch. The constraint is that `T` is a single concrete type — a `Vec<Circle>` or a `Vec<Square>`, never both. Heterogeneous collections are the tagged-struct or function-pointer cases above.
 
 With no bounds, a generic's requirements are exactly the operations its body names. To learn what a generic needs, read the body. The cost is that a caller does not see the requirement until an instantiation fails, so document expected capabilities in a comment. E1304 enforces it, naming the type and the missing operation.
 
 6.12 A Worked Example: One Printer for a Whole Tree
 
-Traits earn their keep when one algorithm works across many shapes. A filesystem tree holds files and subdirectories together, and you want one printing routine for all of it. The collection is heterogeneous at runtime, so `any` is the right dispatch.
+Traits earn their keep when one algorithm works across many node kinds. A filesystem tree holds files and subdirectories together. Because Coral has no trait objects, the tree is one concrete `Node` with a `kind` discriminator:
 
-    trait TreeNode {
-        str label();
-        Vec<any TreeNode> children();
+    import std::ios { println, print };
+    import std::vec { Vec };
+
+    enum NodeKind { File, Dir }
+
+    struct Node {
+        NodeKind kind;
+        str name;
+        Vec<Node> kids;
     }
 
-    struct FileNode { str path; Vec<any TreeNode> kids; }
-
-    pub extend FileNode : TreeNode {
-        str label() { return self.path; }
-        Vec<any TreeNode> children() { return self.kids; }
-    }
-
-    struct DirNode { str name; Vec<any TreeNode> kids; }
-
-    pub extend DirNode : TreeNode {
-        str label() { return self.name; }
-        Vec<any TreeNode> children() { return self.kids; }
-    }
-
-The printing algorithm is written once, against the trait:
-
-    void printTree(any TreeNode root, i32 depth) {
+    void printTree(Node* node, i32 depth) {
         for (i32 i = 0; i < depth; i += 1) {
             print("  ");
         }
-        println("{}", root.label());
-        for (any TreeNode child : root.children()) {
-            printTree(child, depth + 1);
+        println("{}", node->name);
+        for (Node child : node->kids) {
+            printTree(&child, depth + 1);
         }
     }
 
-`printTree` does not know about files or directories. It knows the two methods TreeNode declares and recurses through them. Add a conforming symlink, device, or network mount, and it prints without a line of `printTree` changing.
+`printTree` does not know whether a node is a file or directory beyond `kind`; the recursion is the same because `kids` is empty for files. A kind needing genuinely different behaviour means a second struct and a `switch`, or a trait conformance with a generic algorithm per concrete collection. What you do not get is one function accepting every node type through an interface pointer; that mechanism does not exist.
 
-Why `any TreeNode` rather than a generic? The tree is heterogeneous, so the children list must hold different concrete types. A generic could print a homogeneous `Vec<T>` but not a mixed tree.
-
-Now add a second behaviour over the same data, counting nodes. The shape repeats: another recursion through the same two methods:
-
-    i32 countNodes(any TreeNode root) {
-        i32 total = 1;                       // the root itself
-        for (any TreeNode child : root.children()) {
-            total += countNodes(child);
-        }
-        return total;
-    }
-
-Two operations, one set of node types, and neither mentions FileNode or DirNode. Data defines the cases; traits define the operations; one algorithm serves every type that keeps the promise. Without traits, each operation would need a switch over node kind, and every new kind would mean editing both. With traits, adding a kind adds a conformance and touches nothing else. This is the expression problem from Chapter13.
+Data defines the cases, the enum defines them exhaustively, and one algorithm serves every case. Adding a node kind adds an enum variant, and the compiler then forces every switch to handle it.
 
 6.13 A Second Worked Example: A Plugin Registry
 
-The tree used `any` because the collection was heterogeneous. A plugin registry is the same shape because plugins are chosen at build or load time, so the program cannot name their types at compile time.
+The tree used a tagged struct because its nodes were heterogeneous. A plugin registry is the same shape because plugins are chosen at build or load time. With no trait objects, the registry stores the interface as data — function pointers in a uniform entry:
 
-    trait Plugin {
-        str name();
-        void run();
-        void shutdown() { }        // default: most plugins have nothing to release
+    import std::ios { println };
+    import std::vec { Vec };
+
+    struct PluginEntry {
+        str name;
+        void() run;
+        void() shutdown;
     }
 
     struct Registry {
-        Vec<any Plugin> plugins;
+        Vec<PluginEntry> plugins;
     }
 
     pub extend Registry {
-        void register(any Plugin p) {
+        void add(str name, void() run, void() shutdown) {
+            PluginEntry p = PluginEntry { .name = name, .run = run, .shutdown = shutdown };
             self.plugins.push(p);
         }
 
         void runAll() {
-            for (any Plugin p : self.plugins) {
-                println("running {}...", p.name());
+            for (PluginEntry p : self.plugins) {
+                println("running {}...", p.name);
                 p.run();
+            }
+        }
+
+        void shutdownAll() {
+            for (PluginEntry p : self.plugins) {
+                p.shutdown();
             }
         }
     }
 
-The registry never mentions a concrete plugin type. It stores `any Plugin` and calls the trait's methods. A new plugin is a struct plus a conformance; registry code is untouched. `shutdown` has a default body, so a plugin with no resources writes nothing.
+The registry never mentions a concrete plugin type. A new plugin is a pair of functions plus one `add` call; registry code is untouched. `shutdown` plays the role the trait default played: a plugin with nothing to release passes a no-op.
 
-Now make teardown automatic. Each concrete plugin that owns something conforms to `@drop` and routes its destructor to `shutdown`:
-
-    struct NetworkPlugin { Socket* sock; }
-
-    pub extend NetworkPlugin : Plugin {
-        str name() { return "network"; }
-        void run() { self.sock->poll(); }
-
-        void shutdown() {
-            self.sock->close();
-            dealloc<Socket>(self.sock);
-        }
-    }
-
-    pub extend NetworkPlugin : @drop {
-        void drop() { self.shutdown(); }
-    }
-
-The `Plugin` conformance promises the interface; the `@drop` conformance makes cleanup automatic. Neither the registry nor its callers call `shutdown` by hand; the destructor does, at scope end. Small interface, automatic lifetime, no forgotten cleanup.
+One caution: a function pointer is just an address — no ownership, no destructor, no type information. Whatever the pointed-to function touches must outlive the entry, and a plugin's `shutdown` is where its resource is released, written explicitly, because no `drop` conformance reaches through a pointer.
 
 6.14 Exercises
 
 1. Comprehension. Explain the difference between a method in an inherent extend block and a method in an extend Trait block. Give one method that belongs in each for a `Stack<T>`, and say who decides which block it goes in.
 
-2. Comprehension. Why can a const method be called on a const value but a non-const method cannot? Write a two-sentence explanation a C programmer would accept, and point at the diagnostic family that enforces it.
+2. Comprehension. Coral has no const methods. Explain how read-only access is actually enforced, what type syntax carries it, and what a mutating method call through that type does.
 
 3. Implementation. Declare a trait `Comparable` with a method `lessThan(other) bool`, implement it for `Point` (compare by distance from the origin) and for a struct of your choice. Then write a generic `minimum<T>(T a, T b) T` whose body calls `lessThan`, and explain where the requirement that `T` has that method is checked.
 
-4. Implementation. Add a `@toStr` conformance to a struct with three fields so that `println("{}", instance)` prints all three. Then add a wrong-way version where you print the fields in the wrong order and explain why the compiler cannot catch that.
+4. Implementation. Add a `toStr` conformance to a struct with three fields so that `println("{}", instance)` prints all three. Then add a wrong-way version where you print the fields in the wrong order and explain why the compiler cannot catch that.
 
-5. Built-ins. Give one type that should implement `@drop` and one that should not, with a one-sentence reason each. For the one that should, write the conformance and the correct usage; for the one that should not, explain what a `drop` would even mean.
+5. Built-ins. Give one type that should implement `drop` and one that should not, with a one-sentence reason each. For the one that should, write the conformance and the correct usage; for the one that should not, explain what a `drop` would even mean.
 
 6. Drop attributes. You are writing a function that allocates a large buffer, hands it to a C library that frees it later, and returns. Which attribute applies to the buffer, `#[[no_drop]]` or `#[[no_drop_all]]`, and why is the other the wrong tool here? Write the function.
 
 7. Diagnostics. Trigger each of E1301, E1303, and E1304 with a small example, and write the corrected version beside it. For E1302, describe in your own words why a comptime-variable-size type cannot have a fixed destructor.
 
-8. Dispatch. Write a `Vec<any Shape>` holding a Circle, a Square, and a Triangle. Print each area. Why can the vector not have a concrete element type? Then rewrite the loop to use a generic function and explain what changes about the types accepted.
+8. Dispatch. Coral has no trait objects, so `Vec<any Shape>` cannot be written. Explain why, then design the honest alternatives for a list holding a Circle, a Square, and a Triangle: a tagged struct, and a generic function. State what each accepts and what it costs.
 
-9. Generic versus dispatch. Write the same operation twice: once as a generic `totalArea<T>` and once as `totalAreaDyn(Vec<any Shape>)`. State what each accepts, what each costs at runtime, and which you would choose when the set of shapes is fixed at compile time.
+9. Generic versus dispatch. Write `totalArea<T>` as a generic. Then write a version that accepts heterogeneous shapes using the tagged-struct approach from section 6.10. State what each accepts, what each costs at runtime, and which you would choose when the set of shapes is fixed at compile time.
 
 10. Design. You are designing a serialisation library. Decide, with a sentence for each, what should be a trait, what should be a generic function, and what should be a plain concrete function. Then name one thing that goes wrong if you make the wrong one a trait.
 

@@ -59,11 +59,11 @@ struct(str, i32) named = makePair(&quot;answer&quot;, 42);</code></pre></div>
 }
 
 pub extend&lt;T&gt; Box&lt;T&gt; {
-    static Box&lt;T&gt; of(T value) {
+    Box&lt;T&gt; of(T value) {
         return Box&lt;T&gt; { .value = value };
     }
 
-    T get() const {
+    T get() {
         return self.value;
     }
 
@@ -117,9 +117,9 @@ i32 v = b.get();</code></pre></div>
 }</code></pre></div>
 <p>Read that again, because it looks strange until you see why it exists. <code>print</code> must accept a format string and any number of arguments of any types, and it must know each argument's type in order to convert it to text. The format string is an ordinary parameter, the caller passes it, but the argument types are not written by the caller anywhere. So the function inspects what it was handed and works out the types itself, inside the comptime block. A <code>comptime</code> parameter is not supplied at the call site; it is inferred by the function's own logic.</p>
 <p>This is the mechanism behind the standard library's real <code>print</code>. Its signature is</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub void print&lt;comptime T&gt;(T fmt, ...) { ... }</code></pre></div>
-<p>and the <code>...</code> is a variadic tail of arguments. When you call <code>println("x = {}, y = {}", x, y)</code>, the compiler has the literal format string and the arguments' types, and the comptime logic walks the format, matching each <code>{}</code> to the next argument and choosing a renderer based on that argument's type. If <code>x</code> is an <code>i32</code>, it uses the integer renderer; if it is a <code>str</code>, the string renderer; if it is a user type that implements <code>@toStr</code> (<a href="../06-traits-extend-and-polymorphism/index.html">Chapter 6</a>), the compiler inserts that type's <code>toStr</code> call. None of this is a runtime scan; it all happens while the program is being built.</p>
-<p>There is a semantic rule that comes with the feature, and it is enforced: a function whose generic list uses a <code>comptime</code> parameter must contain a <code>comptime</code> block. Without one there is nowhere for the type to be derived, so the function has no way to know what it was handed, and the compiler rejects it. The rule is not arbitrary; it is the feature's precondition.</p>
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub void print&lt;comptime T&gt;(T fmt, ... args) { ... }</code></pre></div>
+<p>and the <code>... args</code> is a variadic tail of comptime arguments. When you call <code>println("x = {}, y = {}", x, y)</code>, the compiler has the literal format string and the arguments' types, and the comptime logic walks the format, matching each <code>{}</code> to the next argument and choosing a renderer based on that argument's type. If <code>x</code> is an <code>i32</code>, it uses the integer renderer; if it is a <code>str</code>, the string renderer; if it is a user type that implements <code>toStr</code> (<a href="../06-traits-extend-and-polymorphism/index.html">Chapter 6</a>), the compiler inserts that type's <code>toStr</code> call. None of this is a runtime scan; it all happens while the program is being built.</p>
+<p>There is a semantic rule that comes with the feature0: a function whose generic list uses a <code>comptime</code> parameter must contain a <code>comptime</code> block. Without one there is nowhere for the type to be derived, so the function has no way to know what it was handed, and the compiler rejects it. The rule is not arbitrary; it is the feature's precondition.</p>
 <p>It is worth being precise about what <code>println</code> is not. It is not a C-style variadic function, where the argument types are erased and the format string is trusted at runtime. It is not a C-preprocessor macro, textually substituted. It is an ordinary generic function whose type argument is computed at compile time, which is why a mismatch between a format string and its arguments can be a build failure rather than a crash. That is the payoff, and it is the subject of the next section.</p>
 <section><h2 id="s7-6">Format Strings, @isFormatLiteral, and Checked Printing</h2></section>
 <p>In C, <code>printf("%d", "hello")</code> compiles, runs, and prints garbage, because the format string is a runtime string and the arguments have been erased to untyped slots. The compiler cannot know that <code>%d</code> was handed a pointer. Coral closes that hole with a compile-time test: <code>@isFormatLiteral(fmt)</code> is true when the argument is a literal format string known at compile time, and false otherwise. When it is true, the entire format can be checked against the arguments before the program exists.</p>
@@ -133,7 +133,7 @@ println(&quot;{:d}&quot;, someString);// error E0902: `:d` requires an integer a
 println(&quot;x = {:x}, bits = {:b}&quot;, flags, flags);
 println(&quot;pi is about {:.3}&quot;, 3.14159);
 println(&quot;items = {..}&quot;, values);      // spread an iterable, separated by &quot;, &quot;</code></pre></div>
-<p>When <code>@isFormatLiteral</code> is false, the format string was built at runtime, so the compiler cannot see it, the same call is routed differently: the first argument is treated as an ordinary value and every argument is rendered through its own built-in or <code>@toStr</code> path, with no placeholder checking. That is the honest trade. The overwhelming majority of format strings are literals, and for those the check is free; a format string assembled at runtime gives up the check, and the language does not pretend otherwise.</p>
+<p>When <code>@isFormatLiteral</code> is false, the format string was built at runtime, so the compiler cannot see it, the same call is routed differently: the first argument is treated as an ordinary value and every argument is rendered through its own built-in or <code>toStr</code> path, with no placeholder checking. That is the honest trade. The overwhelming majority of format strings are literals, and for those the check is free; a format string assembled at runtime gives up the check, and the language does not pretend otherwise.</p>
 <p>This is the clearest example in the book of comptime changing what the language can promise. Because the format and the arguments are both visible during the build, a class of error that is a runtime crash in C is a build failure in Coral, and the failure arrives in a minute, at the line, long before the code ships.</p>
 <section><h2 id="s7-7">Asking the Compiler Questions: @sizeof, @typeof, and alignof</h2></section>
 <p>To specialise or reject based on a type, a comptime block needs to ask the compiler questions about it. Three queries cover most of the ground, and all three are evaluated during compilation, so they may appear in comptime blocks, in value-generic arguments, and anywhere else a compile-time constant is expected.</p>
@@ -162,11 +162,11 @@ println(&quot;items = {..}&quot;, values);      // spread an iterable, separated
 <p>The compiler evaluates the comptime block during instantiation; if the condition holds, the build fails with the given sentence at the call site. The effect is that "this generic was never meant for that type" becomes a clear message at the line that caused it, instead of a mysterious fault at runtime. Used well, <code>@compileError</code> is an assertion about the shape of the program, and it is the compile-time member of the assertion family introduced in <a href="../15-error-handling-option-result-and-failure/index.html">Chapter 15</a>. The E11xx diagnostics stand behind it: a comptime loop that never terminates is cut off with the macro call stack shown (E1103), and a comptime block that tries to read runtime-only memory is reported (E1101), so an error inside a comptime computation is a diagnostic rather than a compiler hang.</p>
 <section><h2 id="s7-9">When to Use Which</h2></section>
 <p>Four mechanisms can look interchangeable and are not. The rule is always to choose the one that expresses the constraint you actually have.</p>
-<p>In plain words, ask one question before choosing: what is it that changes from use to use? If it is a type, use a generic type parameter. If it is a number that must be known while building, use a value generic. If it is something only known while the program runs, use <code>any Trait</code>. Most choices fall out of that single question.</p>
+<p>In plain words, ask one question before choosing: what is it that changes from use to use? If it is a type, use a generic type parameter. If it is a number that must be known while building, use a value generic. If it is something only known while the program runs, Coral has no trait objects to reach for — a function pointer or a tagged struct is the honest tool (<a href="../06-traits-extend-and-polymorphism/index.html">Chapter 6</a>). Most choices fall out of that single question.</p>
 <p>Use a generic type parameter when the code works for any type and produces a value of that type. <code>max&lt;T&gt;</code>, <code>Box&lt;T&gt;</code>, and <code>Vec&lt;T&gt;</code> are generic: the algorithm does not care what <code>T</code> is, only that it supports the operations it uses.</p>
 <p>Use a value generic when a size or count is part of the type's identity. <code>Arr&lt;T, N&gt;</code>, <code>Matrix&lt;T, R, C&gt;</code>, and <code>Bitset&lt;N&gt;</code> need <code>N</code> at compile time, so it belongs in the parameter list as a value. If two different values would make two different types that must not be confused, the value belongs in the type.</p>
 <p>Use <code>comptime</code> when the function must inspect its type arguments and choose behaviour, especially when the caller does not supply them. <code>print</code> and the other variadic formatters are comptime-driven because their type arguments come from the arguments, not from the signature.</p>
-<p>And use <code>any Trait</code> (<a href="../06-traits-extend-and-polymorphism/index.html">Chapter 6</a>) when the type is not known until runtime. A generic is monomorphised and static; a trait object is dynamic. A heterogeneous collection needs <code>any Trait</code>; a homogeneous one the compiler can see benefits from a generic.</p>
+<p>A generic is monomorphised and static; there is no dynamic counterpart in Coral. A heterogeneous collection is a tagged struct or a table of function pointers; a homogeneous one the compiler can see benefits from a generic.</p>
 <p>One question settles almost every case: is this known at compile time or at runtime? If it is known at compile time, prefer a generic, you get specialisation and no indirection. If it is not, it must be <code>any</code>, because there is nothing else it could be. The four mechanisms cover the design space, and the choice is usually obvious once that question has been answered.</p>
 <section><h2 id="s7-10">A Worked Example: A Compile-Time Lookup Table</h2></section>
 <p>Here is the combination of value generics and comptime at work on a real problem: a fast lookup table whose contents are fixed before the program runs. Instead of filling an array at startup, compute it during compilation.</p>
@@ -178,7 +178,7 @@ struct HashTable&lt;usize N&gt; {
 }
 
 pub extend&lt;usize N&gt; HashTable&lt;N&gt; {
-    static HashTable&lt;N&gt; build() {
+    HashTable&lt;N&gt; build() {
         var table = HashTable&lt;N&gt; { .slots = {} };
         comptime {
             for (usize i = 0; i &lt; N; i += 1) {
@@ -189,7 +189,7 @@ pub extend&lt;usize N&gt; HashTable&lt;N&gt; {
     }
 
     #[[inline]]
-    u32 at(usize i) const {
+    u32 at(usize i) {
         return self.slots[i];
     }
 }
@@ -205,7 +205,7 @@ const HashTable&lt;256&gt; GLOBAL = HashTable&lt;256&gt;::build();</code></pre><
 }
 
 pub extend&lt;T, usize N&gt; Ring&lt;T, N&gt; {
-    static Ring&lt;T, N&gt; new() {
+    Ring&lt;T, N&gt; new() {
         return Ring&lt;T, N&gt; { .buffer = {}, .head = 0, .count = 0 };
     }
 
@@ -227,10 +227,10 @@ pub extend&lt;T, usize N&gt; Ring&lt;T, N&gt; {
         return value;
     }
 
-    bool isFull() const { return self.count == N; }
-    bool isEmpty() const { return self.count == 0; }
+    bool isFull() { return self.count == N; }
+    bool isEmpty() { return self.count == 0; }
 }</code></pre></div>
-<p>Both the element type <code>T</code> and the capacity <code>N</code> are parameters, so <code>Ring&lt;i32, 64&gt;</code> and <code>Ring&lt;str, 8&gt;</code> are distinct generated types, each with a buffer of the right element type and the right size. The modulo arithmetic uses the constant <code>N</code>, which the compiler knows, so the bounds are checkable and the storage is exact. This is the standard library's <code>RingBuf</code> written out, and it exercises the whole toolkit in a few lines: type parameters, value parameters, a static constructor, const methods, and an assertion guarding a precondition.</p>
+<p>Both the element type <code>T</code> and the capacity <code>N</code> are parameters, so <code>Ring&lt;i32, 64&gt;</code> and <code>Ring&lt;str, 8&gt;</code> are distinct generated types, each with a buffer of the right element type and the right size. The modulo arithmetic uses the constant <code>N</code>, which the compiler knows, so the bounds are checkable and the storage is exact. This is the standard library's <code>RingBuf</code> written out, and it exercises the whole toolkit in a few lines: type parameters, value parameters, a type-level constructor, and an assertion guarding a precondition.</p>
 <p>Notice how the value generic and the type generic cooperate. <code>N</code> is used in the array declaration, in the modulo, and in the fullness test; because it is a constant, all three agree by construction. There is no field storing the capacity, and therefore no way for the capacity field to drift out of step with the buffer.</p>
 <section><h2 id="s7-12">A Larger Worked Example: Units That Check Themselves</h2></section>
 <p>The final example combines all three mechanisms, type generics, value generics, and comptime rejection, into something you have probably wanted and never had the tool for: a physical quantity whose arithmetic is checked at compile time. Picture a physics simulation. You have distances in metres, times in seconds, and speeds in metres per second. Multiply a speed by a time and you get a distance; add a distance to a time and you have made a mistake. Hand-rolled code lets that mistake through until a result looks wrong.</p>
@@ -244,17 +244,17 @@ typedef Length = Quantity&lt;1, 0&gt;;
 typedef Time   = Quantity&lt;0, 1&gt;;
 
 pub extend&lt;usize M, usize S&gt; Quantity&lt;M, S&gt; {
-    static Quantity&lt;M, S&gt; of(f64 v) {
+    Quantity&lt;M, S&gt; of(f64 v) {
         return Quantity&lt;M, S&gt; { .value = v };
     }
 
     // Multiplying adds exponents; the result is a new quantity type.
-    Quantity&lt;M + AM, S + AS&gt; mul&lt;usize AM, usize AS&gt;(Quantity&lt;AM, AS&gt; other) const {
+    Quantity&lt;M + AM, S + AS&gt; mul&lt;usize AM, usize AS&gt;(Quantity&lt;AM, AS&gt; other) {
         return Quantity&lt;M + AM, S + AS&gt; { .value = self.value * other.value };
     }
 
     // Adding is legal only between identical quantities.
-    Quantity&lt;M, S&gt; add(Quantity&lt;M, S&gt; other) const {
+    Quantity&lt;M, S&gt; add(Quantity&lt;M, S&gt; other) {
         return Quantity&lt;M, S&gt; { .value = self.value + other.value };
     }
 }</code></pre></div>
@@ -277,7 +277,7 @@ pub extend&lt;usize M, usize S&gt; Quantity&lt;M, S&gt; {
 }</code></pre></div>
 <p>This is the pattern to carry away from the chapter. Value generics make the shape of the data part of the type; comptime computes over that shape during the build; and <code>@compileError</code> turns an impossible instantiation into a sentence at the line that caused it. The result is code whose arithmetic is checked by the compiler, in ordinary Coral, with no separate macro language and no runtime cost, which is about as much as a language can promise.</p>
 <section><h2 id="s7-13">Exercises</h2></section>
-<section class="exercises"><ol class="exercise-list"><li><span class="ex-label">Comprehension</span>Why is a monomorphised generic free at runtime while a trait object is not? Name the exact place where the trait object's extra work happens.</li><li><span class="ex-label">Comprehension</span>What is the difference between a type parameter <code>T</code> and a value parameter <code>N</code>? Give a declaration that needs each, and explain what would go wrong if you swapped them.</li><li><span class="ex-label">Implementation</span>Write a generic <code>map&lt;T, U&gt;(const Vec&lt;T&gt;* v, U(T) fn) Vec&lt;U&gt;</code> that applies a function to each element and returns a new vector. Use it to turn a <code>Vec&lt;i32&gt;</code> into a <code>Vec&lt;str&gt;</code>.</li><li><span class="ex-label">Implementation</span>Write a generic <code>minMax&lt;T&gt;(Vec&lt;T&gt; v) struct(T, T)</code> returning the smallest and largest elements as a tuple. What operation does the body require of <code>T</code>, and where is that requirement checked when the function is instantiated?</li><li>Value generics. Declare a fixed-size square matrix <code>Matrix&lt;T, N&gt;</code> with an identity constructor. How do you ensure the diagonal loop has a compile-time bound? What goes wrong if the size is an ordinary field instead of a parameter?</li><li>comptime. Write a comptime block that computes the first twenty Fibonacci numbers into a const array. Confirm that the generated program does no work to produce them, and explain where the numbers live.</li><li><span class="ex-label">Deduction</span>Explain why <code>print</code> has a <code>comptime</code> type parameter rather than an ordinary one. What would break at the call site if <code>T</code> had to be supplied by the caller?</li><li>Format checking. Write three calls that trigger E0901, E0902, and E0903, then write the corrected call for each. Explain why a format string built at runtime gives up the check.</li><li><span class="ex-label">Rejection</span>Write a generic that computes the number of bits in its type parameter and rejects any non-integer type with <code>@compileError</code>. Use any of <code>@sizeof</code>, <code>@typeof</code>, or <code>alignof</code> as needed.</li><li><span class="ex-label">Layout</span>Use <code>@sizeof</code> and <code>alignof</code> to write a comptime assertion that a struct intended for the wire is exactly twelve bytes and aligned to four. What happens at build time if a field is added and the assertion is wrong?</li><li><span class="ex-label">Design</span>You are writing a serialiser. Should it take a generic <code>T</code> (whose body calls the serialise method), or an <code>any Serializable</code>? Answer for the case of serialising a list of mixed types, then for the case of serialising one known type.</li><li><span class="ex-label">Units</span>Extend the units example with a <code>divide</code> that subtracts exponents, and add a <code>Speed</code> type. What is the type of <code>Length / Time</code>, and how would the compiler react if you tried to add a <code>Speed</code> to a <code>Time</code>?</li><li><span class="ex-label">Meta</span>comptime blocks are ordinary code evaluated early. Name one advantage this has over a separate macro language and one disadvantage. Where would you personally draw the line between comptime and ordinary runtime code?</li></ol></section>
+<section class="exercises"><ol class="exercise-list"><li><span class="ex-label">Comprehension</span>Why is a monomorphised generic free at runtime while a trait object is not? Name the exact place where the trait object's extra work happens.</li><li><span class="ex-label">Comprehension</span>What is the difference between a type parameter <code>T</code> and a value parameter <code>N</code>? Give a declaration that needs each, and explain what would go wrong if you swapped them.</li><li><span class="ex-label">Implementation</span>Write a generic <code>map&lt;T, U&gt;(const Vec&lt;T&gt;* v, U(T) fn) Vec&lt;U&gt;</code> that applies a function to each element and returns a new vector. Use it to turn a <code>Vec&lt;i32&gt;</code> into a <code>Vec&lt;str&gt;</code>.</li><li><span class="ex-label">Implementation</span>Write a generic <code>minMax&lt;T&gt;(Vec&lt;T&gt; v) struct(T, T)</code> returning the smallest and largest elements as a tuple. What operation does the body require of <code>T</code>, and where is that requirement checked when the function is instantiated?</li><li>Value generics. Declare a fixed-size square matrix <code>Matrix&lt;T, N&gt;</code> with an identity constructor. How do you ensure the diagonal loop has a compile-time bound? What goes wrong if the size is an ordinary field instead of a parameter?</li><li>comptime. Write a comptime block that computes the first twenty Fibonacci numbers into a const array. Confirm that the generated program does no work to produce them, and explain where the numbers live.</li><li><span class="ex-label">Deduction</span>Explain why <code>print</code> has a <code>comptime</code> type parameter rather than an ordinary one. What would break at the call site if <code>T</code> had to be supplied by the caller?</li><li>Format checking. Write three calls that trigger E0901, E0902, and E0903, then write the corrected call for each. Explain why a format string built at runtime gives up the check.</li><li><span class="ex-label">Rejection</span>Write a generic that computes the number of bits in its type parameter and rejects any non-integer type with <code>@compileError</code>. Use any of <code>@sizeof</code>, <code>@typeof</code>, or <code>alignof</code> as needed.</li><li><span class="ex-label">Layout</span>Use <code>@sizeof</code> and <code>alignof</code> to write a comptime assertion that a struct intended for the wire is exactly twelve bytes and aligned to four. What happens at build time if a field is added and the assertion is wrong?</li><li><span class="ex-label">Design</span>You are writing a serialiser. Should it take a generic <code>T</code> (whose body calls the serialise method), or a tagged struct with a function pointer? Answer for the case of serialising a list of mixed types, then for the case of serialising one known type.</li><li><span class="ex-label">Units</span>Extend the units example with a <code>divide</code> that subtracts exponents, and add a <code>Speed</code> type. What is the type of <code>Length / Time</code>, and how would the compiler react if you tried to add a <code>Speed</code> to a <code>Time</code>?</li><li><span class="ex-label">Meta</span>comptime blocks are ordinary code evaluated early. Name one advantage this has over a separate macro language and one disadvantage. Where would you personally draw the line between comptime and ordinary runtime code?</li></ol></section>
       <nav class="chapter-nav"><a href="../../lengthy/06-traits-extend-and-polymorphism/index.html">← Previous</a><a href="../../lengthy/08-data-structures/index.html">Next →</a></nav>
     </article>
     <footer class="site-footer">

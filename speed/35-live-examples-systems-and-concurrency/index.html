@@ -41,7 +41,7 @@
 <p class="step-label">The approach</p>
 <p>Write the broken version first, because the failure is the lesson and never reproduces on demand. Then use an <code>AtomicU64</code>.</p>
 <p>The implementation.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::concurrent::thread {
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::thread {
     threadCreate, threadJoin, Thread, ThreadError, AtomicU64
 };
 
@@ -93,11 +93,11 @@ pub void main() {
 <p class="step-label">The approach</p>
 <p>A ring buffer with <code>head</code> and <code>count</code>, one mutex, two condition variables, and a <code>closed</code> flag so the consumer can drain and stop. Waits sit in <code>while</code> loops against lost wakeups, spurious wakeups, and stale predicates.</p>
 <p>The implementation.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::concurrent::mutex { Mutex };
-import(lib) std::concurrent::thread {
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::mutex { Mutex };
+import std::thread {
     ConditionVar, threadCreate, threadJoin, Thread, ThreadError
 };
-import(lib) std::mman { alloc, dealloc };
+import std::mman { alloc, dealloc };
 
 pub struct Queue {
     // all fields below are guarded by this one mutex
@@ -218,13 +218,13 @@ pub i32 main() {
 <p class="step-label">The intuition</p>
 <p>A pool is the 34.2 queue with tasks as items and workers as consumers. A thread calling <code>submit</code> produces; each worker locks, waits for a task or stop, takes one, unlocks, runs it, repeats. The queue is a linked list, needing no fixed capacity. Shutdown sets the stop flag under the lock and broadcasts, so workers wake, recheck, and exit after draining.</p>
 <p class="step-label">The approach</p>
-<p>A compact pool built on <code>Mutex</code>, <code>ConditionVar</code>, and <code>threadCreate</code>. <code>std::concurrent::threadpool::ThreadPool</code> is the production version; reading its source shows there is no hidden machinery.</p>
+<p>A compact pool built on <code>Mutex</code>, <code>ConditionVar</code>, and <code>threadCreate</code>. <code>std::threadpool::ThreadPool</code> is the production version; reading its source shows there is no hidden machinery.</p>
 <p>The implementation.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::concurrent::mutex { Mutex };
-import(lib) std::concurrent::thread {
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::mutex { Mutex };
+import std::thread {
     ConditionVar, threadCreate, threadJoin, Thread, ThreadError
 };
-import(lib) std::mman { alloc, dealloc };
+import std::mman { alloc, dealloc };
 
 struct Task {
     // a function, its argument, and the next link in the list
@@ -343,9 +343,9 @@ rawptr miniEntry(rawptr arg) {
 <p class="step-label">The approach</p>
 <p>Use the standard <code>ThreadPool</code>. A job carries pointers to input and output, a range, and the function. Allocate an array of jobs, submit each, then <code>deinit</code>, which drains queued work before workers exit. Disjoint ranges mean no further synchronisation.</p>
 <p>The implementation.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::concurrent::threadpool { ThreadPool };
-import(lib) std::vec { Vec };
-import(lib) std::mman { alloc, dealloc };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::threadpool { ThreadPool };
+import std::vec { Vec };
+import std::mman { alloc, dealloc };
 
 struct MapJob {
     // one chunk&#x27;s inputs, its output range, and the function to apply
@@ -421,8 +421,8 @@ pub bool parallelMap(const Vec&lt;f64&gt;* input, Vec&lt;f64&gt;* output, f64(f6
 <p class="step-label">The approach</p>
 <p>A producer fiber pushes values into an <code>AsyncChannel</code> with a sleep to model latency; a consumer receives and accumulates. The top level spawns both and runs the scheduler.</p>
 <p>The implementation.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::concurrent::async;
-import(lib) std::io::ios { println };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::async;
+import std::ios { println };
 
 pub void producerStage(rawptr arg) {
     async::AsyncChannel* ch = (async::AsyncChannel*)arg;
@@ -476,8 +476,8 @@ pub i32 main() {
 <p class="step-label">The approach</p>
 <p>A shared counter of finished tasks, a semaphore of four permits, and a worker that waits, works, and posts back. The pool is larger than the permits on purpose.</p>
 <p>The implementation.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::concurrent::semaphore { Semaphore };
-import(lib) std::concurrent::thread {
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::semaphore { Semaphore };
+import std::thread {
     threadCreate, threadJoin, Thread, ThreadError
 };
 
@@ -532,8 +532,8 @@ pub void runLimited(u32 maxConcurrent, u32 taskCount) {
 <p class="step-label">The approach</p>
 <p>One mutex for bookkeeping, two condition variables for the two groups, a reader count, a writer-active flag, and a count of waiting writers for the priority rule.</p>
 <p>The implementation.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::concurrent::mutex { Mutex };
-import(lib) std::concurrent::thread { ConditionVar };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::mutex { Mutex };
+import std::thread { ConditionVar };
 
 pub struct RwLock {
     // one mutex guards the bookkeeping; two condition variables split the waiters
@@ -602,7 +602,7 @@ pub struct RwLock {
 }</code></pre></div>
 <p>The <code>writersWaiting &gt; 0</code> term in <code>readLock</code> is the whole anti-starvation policy; remove it and readers barge past writers forever. Waking both groups and letting them recheck under the mutex is simpler than choosing which goes next.</p>
 <p class="step-label">Cost and notes</p>
-<p>O(1) per operation, but read performance is the point: any number of readers run at once. The mutex is still held during bookkeeping, so this shrinks contention from every access to every transition. Prefer <code>std::concurrent::rwlock</code> in production.</p>
+<p>O(1) per operation, but read performance is the point: any number of readers run at once. The mutex is still held during bookkeeping, so this shrinks contention from every access to every transition. Prefer <code>std::rwlock</code> in production.</p>
 <p class="step-label">Edge cases</p>
 <p>Taking the read lock twice can deadlock if a writer arrives between: the second <code>readLock</code> blocks, the writer is stuck behind the first. A writer must not call <code>readLock</code> while holding the write lock, or vice versa. A reader that crashes without releasing leaves writers waiting forever. A lock released by a non-owner corrupts the counts.</p>
 <p class="step-label">Variation</p>
@@ -615,8 +615,8 @@ pub struct RwLock {
 <p class="step-label">The approach</p>
 <p>A mutex, one condition variable, the number of parties, the waiting count, and a generation counter.</p>
 <p>The implementation.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::concurrent::mutex { Mutex };
-import(lib) std::concurrent::thread { ConditionVar };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::mutex { Mutex };
+import std::thread { ConditionVar };
 
 pub struct Barrier {
     // parties is fixed; waiting and generation change every round
@@ -678,9 +678,9 @@ pub struct Barrier {
 <p class="step-label">The approach</p>
 <p>A job carries the data, range, cutoff, and an output slot. A recursive function fills it; a thread entry calls it. The parent spawns the right half, computes the left, joins, and adds.</p>
 <p>The implementation.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::vec { Vec };
-import(lib) std::mman { alloc, dealloc };
-import(lib) std::concurrent::thread {
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::vec { Vec };
+import std::mman { alloc, dealloc };
+import std::thread {
     threadCreate, threadJoin, Thread, ThreadError
 };
 
@@ -771,9 +771,9 @@ pub f64 parallelSum(const Vec&lt;f64&gt;* data, usize cutoff) {
 <p class="step-label">The approach</p>
 <p>A table of five mutexes. Each philosopher computes the two fork indices and locks the smaller before the larger. A fixed menu keeps the run finite.</p>
 <p>The implementation.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::mman { alloc, dealloc };
-import(lib) std::concurrent::mutex { Mutex };
-import(lib) std::concurrent::thread {
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::mman { alloc, dealloc };
+import std::mutex { Mutex };
+import std::thread {
     threadCreate, threadJoin, Thread, ThreadError
 };
 
@@ -879,8 +879,8 @@ pub bool dinner() {
 <p class="step-label">The approach</p>
 <p>A mutex protects tokens and the last-refill time, a monotonic clock measures elapsed time, and a wait loop sleeps until the next token. <code>tryAcquire</code> is the non-blocking form.</p>
 <p>The implementation.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::concurrent::mutex { Mutex };
-import(lib) std::time {
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::mutex { Mutex };
+import std::time {
     Timespec, nowMonotonic, subTimespec, timespecToF64, sleepMs
 };
 

@@ -66,10 +66,13 @@
 <p>Exceptions are invisible control flow. When a function can throw, the call graph of your program stops being a simple tree of calls and returns. It grows hidden paths: any call can abort mid-execution and unwind arbitrarily far up the stack, skipping over intermediate functions that never declared they could be bypassed. That makes resource cleanup hard to reason about (what happens to the file handle opened in frame three when an exception thrown in frame eight unwinds through it?), performance hard to reason about (exception handling code is generated even on paths that never throw), and bugs hard to trace, because the failure is reported far from the place that caused it.</p>
 <p>Coral uses explicit error values. A function that can fail returns a Result, a type that carries either a successful value or an error value. Nothing is thrown. Nothing unwinds the stack invisibly. The caller must handle the result, either by checking it directly or by explicitly propagating it. This makes control flow visible: every potential failure is a value you can see, match on, and handle.</p>
 <p>The shape of this pattern matches what you actually get from the standard library. A Coral file begins by importing the modules it needs, by name, and each import brings the symbols you list into scope:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::io::ios { parseU64, println };
-import(lib) std::result { Result };</code></pre></div>
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::ios { parseU64, println };
+import std::result { Result };</code></pre></div>
 <p>Parsing text, then, is done the way the std does it, the library provides parse functions that take a string view and a "did it work?" pointer. <code>str</code> is the standard string view. Let's wrap one in our own Result-returning helper:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub Result&lt;u64, str&gt; parse_count(str text)
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::ios { parseU64, println };
+import std::result { Result };
+
+pub Result&lt;u64, str&gt; parse_count(str text)
 {
     bool ok = false;
     u64 value = parseU64(text, &amp;ok);
@@ -80,14 +83,31 @@ import(lib) std::result { Result };</code></pre></div>
     return Result&lt;u64, str&gt;::Ok { .value = value };
 }</code></pre></div>
 <p>And here is the call site, where the failure is handled visibly, at the point where the program can actually respond to it:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">var result = parse_count(&quot;42&quot;);
-if (result.isOk())
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::ios { parseU64, println };
+import std::result { Result };
+
+pub Result&lt;u64, str&gt; parse_count(str text)
 {
-    println(&quot;parsed the count {}&quot;, result.unwrap());
+    bool ok = false;
+    u64 value = parseU64(text, &amp;ok);
+    if (!ok)
+    {
+        return Result&lt;u64, str&gt;::Err { .error = &quot;the text is not a number&quot; };
+    }
+    return Result&lt;u64, str&gt;::Ok { .value = value };
 }
-else
+
+pub void main()
 {
-    println(&quot;the count was invalid&quot;);
+    var result = parse_count(&quot;42&quot;);
+    if (result.isOk())
+    {
+        println(&quot;parsed the count {}&quot;, result.unwrap());
+    }
+    else
+    {
+        println(&quot;the count was invalid&quot;);
+    }
 }</code></pre></div>
 <p>The failure is not a side channel. It is a value that flows through the same type system as everything else, and the if statement (or a switch, or a chained map) is the place where the program chooses what each outcome means. The reader of this code can see every path, because every path is written.</p>
 <p>This is not to say Coral is error-prone. It is the opposite. By making failure explicit, Coral forces you to confront it at the point where you can do something about it, instead of letting it propagate to some distant handler. The standard library is written this way throughout: functions that can fail return Result, and the error is always part of the signature, visible to the reader.</p>
@@ -124,12 +144,12 @@ else
     f64 area();
     f64 perimeter();
 }</code></pre></div>
-<p>Any type that provides these operations implements the trait. A type's implementation is given in an implementation block that names both the type and the trait, Circle::Shape, and there the methods are written with the receiver passed explicitly. From then on, the type can be used anywhere the trait is expected, without being forced into a hierarchy it does not belong to.</p>
+<p>Any type that provides these operations implements the trait. A type's implementation is given in an extend block that names both the type and the trait, <code>pub extend Circle : Shape</code>, and there the methods are written with the receiver passed explicitly. From then on, the type can be used anywhere the trait is expected, without being forced into a hierarchy it does not belong to.</p>
 <p>Functional-style data manipulation. The collections library provides higher-order operations, mapping, filtering, folding, iterating, over generic containers. Function pointers are first-class, so callbacks and function-as-value patterns are available. But Coral does not impose a functional style. These tools are available when they clarify the code, not mandatory at all times.</p>
 <p>So Coral is multi-paradigm in a specific, deliberate way: imperative at the core, with structured data and generic and trait-based polymorphism layered on top, and functional-style collection operations available as tools. It is multi-paradigm the way C++ wanted to be, but without the kitchen-sink accumulation of mutually interfering features. Every paradigm in Coral has a clear role, and the roles do not fight each other.</p>
 <section><h2 id="s1-7">A First Program</h2></section>
 <p>Time to see what Coral actually looks like. The smallest complete program, the hello program of the tradition:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::io::ios { println };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::ios { println };
 
 pub void main()
 {
@@ -153,7 +173,7 @@ pub void main()
 }</code></pre></div>
 <p>i32 declares a local variable: the type comes first, the name second, exactly like C. total accumulates the running sum, i counts upward, and the function returns the result. Every piece of this function is visible. The counter, the accumulator, the exit condition, all of it is written down, and none of it is generated behind the scenes.</p>
 <p>A main function can call it:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::io::ios { println };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::ios { println };
 
 i32 sum_to(i32 limit)
 {
@@ -205,7 +225,19 @@ pub void main()
     return value;
 }</code></pre></div>
 <p>The signature reads: produces T, named identity, parameterized over T. And the constraint comes before the name, because the constraint is what a reader needs to know first:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub f64 total_area&lt;any Shape&gt;(Vec&lt;any Shape&gt; shapes)
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::vec { Vec };
+
+pub struct Circle
+{
+    f64 radius;
+}
+
+pub extend Circle
+{
+    f64 area() { return 3.14159 * self.radius * self.radius; }
+}
+
+pub f64 total_area(Vec&lt;Circle&gt; shapes)
 {
     f64 total = 0.0;
     for (usize i = 0; i &lt; shapes.count(); i = i + 1)
@@ -214,9 +246,16 @@ pub void main()
     }
     return total;
 }</code></pre></div>
-<p>Any type that implements Shape, the circle, the rectangle, the polygon, can be passed into this function, and each call to area resolves to the right implementation for that type.</p>
+<p>The decided syntax for a trait-typed parameter is <code>any Shape</code>, written before the name exactly as shown above in older drafts of this chapter; the compiler does not implement trait objects yet, so the example above takes the concrete <code>Vec&lt;Circle&gt;</code>. Any type that implements Shape, the circle, the rectangle, the polygon, will be passable here once <code>any Trait</code> lands; until then, trait implementations are still useful for shared method sets and compile-time checking.</p>
 <p>Methods are bound to structs in an extend block, so that the operations on data live beside the data, in the same type-first convention:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub extend Circle
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub struct Circle
+{
+    f64 radius;
+    f64 center_x;
+    f64 center_y;
+}
+
+pub extend Circle
 {
     f64 diameter()
     {
@@ -245,7 +284,7 @@ pub void main()
 <p>Coral compiles to native code. There is no interpreter, no virtual machine, no JIT in the ordinary deployment path. The compiler generates native machine code for the target architecture. The supported targets include the major architectures in use today: x86, x86_64, ARM, ARM64, RISC-V, PowerPC, and others. This makes Coral suitable for everything from desktop applications to embedded targets.</p>
 <p>Execution is eager and deterministic. Statements run in the order written. Function calls happen when they appear in the code. There is no lazy evaluation, no hidden concurrency, no garbage collection pauses. The program does what the source code says, in the order the source code says. This determinism is essential for systems programming, where reasoning about the exact behavior of code is often a correctness requirement.</p>
 <section><h2 id="s1-11">Type System Theory</h2></section>
-<p>Coral is statically typed. Every expression has a type known at compile time, and the compiler carries those types through the whole pipeline, generating C that the platform's C compiler then type-checks before any machine code is produced. This is the source of Coral's safety and of its ability to generate tight code: a type error simply cannot survive to the final binary.</p>
+<p>Coral is statically typed. Every expression has a type known at compile time, and the compiler carries those types through the whole pipeline, checking each operation against the declared types before any code is produced. This is the source of Coral's safety and of its ability to generate tight code: a type error simply cannot survive to the final binary.</p>
 <p>Coral is strongly typed. Implicit conversions are restricted to well-defined widening operations, and everything else must be written as an explicit cast. This is a deliberate contrast with C, where the type system is full of implicit conversion traps that silently discard information or reinterpret values.</p>
 <p>The primitive types are explicit and fixed-width. Signed integers from 8 to 64 bits, unsigned integers from 8 to 64 bits, 32-bit and 64-bit floating point, booleans, and characters. The width lives in the type name: i8, i16, i32, i64, u8, u16, u32, u64, f32, f64. No hidden, platform-dependent integer width. Write u32 and you get exactly 32 bits. That precision is essential for systems programming, where data layout must be exact, and for portability, where the same code must behave identically on every platform.</p>
 <p>The explicit cast is the counterpart of strong typing. When a value must change width or interpretation, the code says so:</p>
@@ -261,17 +300,20 @@ u8 low_byte = (u8)total;</code></pre></div>
 pub distinct TcpSocket = i32;
 pub distinct Dir = void*;</code></pre></div>
 <p>Related but different is typedef, which creates a new name for an existing type:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">typedef u64 nanoseconds;</code></pre></div>
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">typedef nanoseconds = u64;</code></pre></div>
 <p>The two are easy to confuse and behave very differently. nanoseconds is exactly a u64, and any code that needs a u64 accepts it freely; the typedef exists purely for readability. A distinct type is genuinely new: a File and a TcpSocket, both declared distinct from i32, are not interchangeable, and the compiler rejects passing one where the other is expected, at compile time, rather than during a debugging session.</p>
 <p>Generic types can have both type parameters and compile-time value parameters. A generic array type can be parameterized by element type and by length: the length is part of the type. Here is how the standard library defines its fixed array, real source:</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub struct Arr&lt;T, N&gt;
 {
-    T data[N];
+    T[N] data;
 
     u64 count() { return N; }
 }</code></pre></div>
 <p>This is more than syntactic sugar; it means the compiler can generate specialized code for arrays of any specific size, and can check bounds against a length it knows at compile time. In fact, the std's semaphores use exactly this:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">Arr&lt;void*, 8&gt; impl;   // from std/concurrent/semaphore.crl, where the field backs a sem_t</code></pre></div>
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub void main()
+{
+Arr&lt;void*, 8&gt; impl;   // from std/concurrent/semaphore.crl, where the field backs a sem_t
+}</code></pre></div>
 <p>Variadic functions allow a function to accept an arbitrary number of arguments of arbitrary types, as in the print family, where each argument is formatted according to its actual type. Section1.7 met the format-string member of the family. Its value-variadic sibling, which the standard library's own logger uses, is declared like this in std/io/ios.crl:</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub void vaprint(... args)
 {
@@ -281,7 +323,7 @@ pub distinct Dir = void*;</code></pre></div>
     _pflush(&amp;out);
 }</code></pre></div>
 <p>And how it is used in the standard library's own logger:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::io::ios { vaprint };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::ios { vaprint };
 vaprint(&quot;[&quot;, label, &quot;][&quot;, self.name.asView(), &quot;] &quot;, msg);</code></pre></div>
 <p>Nullable values are not hidden in the type system the way they are in C, where any pointer can be null and dereferencing it is undefined behavior. Coral provides an option type, spelled <code>Option</code>, that explicitly represents the presence or absence of a value, and the compiler can verify you have handled the absence case before you use the value. Combined with Result for fallible operations, this gives Coral the safety guarantees that modern languages advertise, without a garbage collector or a radical syntax.</p>
 <p>Coral's type system is the mechanism by which the language is safe and fast at the same time. Static strong typing, explicit widths, bounds-carrying arrays, distinct types, generics that monomorphize, and option and Result for absence and failure: these give the compiler the information it needs to generate tight native code while simultaneously rejecting, at compile time, the classes of bugs that would crash a C program at runtime.</p>
@@ -298,7 +340,7 @@ vaprint(&quot;[&quot;, label, &quot;][&quot;, self.name.asView(), &quot;] &quot;
 <p>The standard library is not a separate world from the language. It is written in Coral, in the same style, and it is the most demanding and most public test of the philosophy. If the type system could not express a safe collection, or the explicit memory model could not support a network stack, this is where it would show. The library exists, it is written in the language, and it is safe. That proves Coral's rules are sufficient for real systems, precisely the standard this chapter has held the language to.</p>
 <section><h2 id="s1-13">Compilation and Tooling</h2></section>
 <p>Coral compiles to native code. The compiler is self-hosted: it is written in Coral. This is a statement about the language's maturity, and it has practical consequences. A self-hosted compiler exercises the language on the hardest possible problem, a compiler, which means the language and standard library are tested by their own development.</p>
-<p>Compilation is a pipeline: the source is lexed into tokens, parsed into a syntax tree, monomorphized (generics instantiated to concrete types), lowered through an intermediate representation, optimized, and then generated into native machine code for the target platform. Along the way Coral produces C, and hands it to the platform's C compiler to finish the job of turning it into a binary, a pragmatic choice that keeps Coral portable while still compiling to real machine code.</p>
+<p>Compilation is a pipeline: the source is lexed into tokens, parsed into a syntax tree, monomorphized (generics instantiated to concrete types), lowered through an intermediate representation, optimized, and then generated into native machine code for the target platform. Code generation goes through muvm, Coral's own backend library (lib/muvm), which lowers the optimized IR to target assembly that the system assembler and linker turn into a binary.</p>
 <p>Conditional compilation is a language feature, expressed with flag blocks. A block in real source looks like this:</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">flag (platform)
 {
@@ -324,43 +366,28 @@ vaprint(&quot;[&quot;, label, &quot;][&quot;, self.name.asView(), &quot;] &quot;
 <p>Error reporting is designed for real use: errors include file, line, and column, a source snippet pointing at the offending code, and related locations when the compiler wants to show you where something was defined. The compiler reports errors in batches rather than stopping at the first one, and it recovers from errors to find more, so you can fix many problems in one pass.</p>
 <p>1.13.1 The Build Pipeline</p>
 <p>How do you actually build a Coral program? You invoke the compiler and point it at your entry source. The minimal command, the one you will use ten thousand times:    coralc myprog.crl -o build/myprog</p>
-<p>That compiles myprog.crl, lexing, parsing, monomorphizing, generating C, and invoking the system C compiler to produce a native binary called build/myprog. A few of the flags you will grow to love:</p>
+<p>That compiles myprog.crl through the whole pipeline — lexing, parsing, monomorphizing, lowering, optimizing, and code generation — into a native binary called build/myprog. The everyday flags:</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">-h, --help            show this help
-
---emit-h              emit a C header (declarations only)
-
---emit-ir             emit WallVM IR (not yet implemented)
-
---emit-asm            emit assembly (not yet implemented)
-
---debug               include debug information in output
-
--O0 -O1 -O2 -O3       optimization level (default -O1)
-
---stop-on-error       stop at the first error (default)
-
---continue            keep going after errors
-
---report-all-errors   emit every error found
-
---fcast               force all implicit casts (escape hatch)
-
---flags=k=v[,...]     set platform/arch flags (e.g. platform=LINUX,arch=x86_64) .e.g.,
-                      --flags=platform=LINUX,ARCH=x86_64,ENDIAN=little
-                      set the compile-time flags that flag blocks test against
-
---explain &lt;code&gt;      explain an error code in detail (e.g. --explain TC-RETURN)
-
---funroll             enable loop unrolling (wallvm)
-
---fborrowcheck        enable borrow checker diagnostics
-
--o &lt;file&gt;             set output file (default a.out)
-
---linker-flags &lt;flags&gt; pass flags to linker (gcc)</code></pre></div>
-<p>That last one deserves a moment, because it is where the philosophy shows its teeth. The flags you pass on the command line, platform, architecture, endianness, anything else your code declares, are the same flags the flag blocks in your source test. The compiler keeps the two consistent. In C and C++, a large project's build command is a wall of defines and include paths that must be reproduced exactly, or the build silently changes behavior. In Coral, the flags that matter are visible in the source, in the conditional blocks themselves. You do not have to reverse-engineer a build command to understand what a program is compiled with. You read it.</p>
+-h --extra &lt;group&gt;    show one advanced option group: build, backend, diagnostics, project
+-w, --quiet           suppress compiler output
+-V, --version         show the compiler version
+-o &lt;file&gt;             set the output file
+-O0 -O1 -O2 -O3       optimization level
+--explain &lt;code&gt;      explain a diagnostic code in detail (e.g. --explain P0001)
+--flag &lt;k=v,...&gt;      set build-time flags that flag blocks test against
+                      (e.g. --flag platform=LINUX,arch=x86_64)
+--platform &lt;os&gt;       target platform (linux, windows, or arch/os)
+--muvm                use the muvm backend
+--emit-asm            with --muvm: keep the generated assembly
+--emit-ir             with --muvm: keep the generated IR
+--emit-c              keep the generated C file
+--safety              enable safety checks at every optimization level
+--no-safety           disable safety checks, including at -O0
+--force               rebuild everything
+--dry-run             compile without writing output</code></pre></div>
+<p>The <code>--flag</code> values deserve a moment, because they are where the philosophy shows its teeth: the flags you pass on the command line, platform, architecture, anything else your code declares, are the same flags the flag blocks in your source test. The compiler keeps the two consistent. In C and C++, a large project's build command is a wall of defines and include paths that must be reproduced exactly, or the build silently changes behavior. In Coral, the flags that matter are visible in the source, in the conditional blocks themselves. You do not have to reverse-engineer a build command to understand what a program is compiled with. You read it.</p>
 <p>1.13.2 The Whole Toolchain</p>
-<p>Taken together, the pieces form a coherent whole. The compiler compiles, checks, and reports precise diagnostics. The flag mechanism makes configuration a first-class language feature, selected at the command line and tested in your source. The generated C is there when you want to see it. And because the compiler and standard library share the same front end and the same philosophy, the system does not have the seams that plague most toolchains, where the build system, the editor integration, and the compiler each live in a different world.</p>
+<p>Taken together, the pieces form a coherent whole. The compiler compiles, checks, and reports precise diagnostics. The flag mechanism makes configuration a first-class language feature, selected at the command line and tested in your source. The intermediate forms are there when you want to see them: --emit-asm and --emit-ir keep the muvm backend's assembly and IR, and --emit-c keeps the C output of the C backend. And because the compiler and standard library share the same front end and the same philosophy, the system does not have the seams that plague most toolchains, where the build system, the editor integration, and the compiler each live in a different world.</p>
 <p>A Coral programmer's workflow looks like this: write the program in an editor, invoke the compiler on your entry file, read the diagnostics if something is wrong, and iterate. If it compiles, you ship. Flags that select targets, features, or configuration are declared in the source, chosen on the command line, and the compiler keeps everything consistent. The whole pipeline, from the first keystroke to the final binary, is one language.</p>
 <section><h2 id="s1-14">The Value Proposition</h2></section>
 <p>Putting this all together, here is the compact statement of what Coral is.</p>
@@ -368,7 +395,7 @@ vaprint(&quot;[&quot;, label, &quot;][&quot;, self.name.asView(), &quot;] &quot;
 <p>It is small enough to learn in steps, honest enough that the costs are always visible, and complete enough to write real systems without reaching for anything outside the language.</p>
 <p>That was the foundation. Each chapter that follows is a consequence of the choices in this one. The next chapter, on syntax and semantics, will take the type-first declarations you met here and open them up, every kind of value, every kind of statement, every subtlety, and we will build real programs as we go.</p>
 <section><h2 id="exercises">Exercises</h2></section>
-<section class="exercises"><ol class="exercise-list"><li>Write hello from scratch. Create a file that prints "Hello from Coral." using a module import, and build it with the -o flag. Run the result. (If you are on a machine with the compiler in py/, the command is the one in section1.13.1.)</li><li>Modify the summing program to count only even numbers. Keep it in the same plain while-loop style.</li><li>Find a flag block in the standard library, lib/core/cchar.crl uses one to make cchar a different integer type per architecture, and map out what happens on your platform when you compile with --flags=platform=LINUX,ARCH=x86_64,ENDIAN=little. Which type gets compiled in?</li><li>Read the top of any three files in lib/std (say vec.crl, ios.crl, and string.crl). Identify the import lines, the structs, and one static factory method each. Bring any one of those types into a tiny program of your own and print something with it.</li><li>Why does this chapter claim exceptions are "invisible control flow"? Argue the counterpoint for two minutes in writing, then explain to a friend why Coral chooses explicit error values anyway.</li></ol></section>
+<section class="exercises"><ol class="exercise-list"><li>Write hello from scratch. Create a file that prints "Hello from Coral." using a module import, and build it with the -o flag. Run the result. (If you are on a machine with the compiler in py/, the command is the one in section1.13.1.)</li><li>Modify the summing program to count only even numbers. Keep it in the same plain while-loop style.</li><li>Find a flag block in the standard library, lib/core/cchar.crl uses one to make cchar a different integer type per architecture, and map out what happens on your platform when you compile with --flag platform=LINUX,arch=x86_64,ENDIAN=little. Which type gets compiled in?</li><li>Read the top of any three files in lib/std (say vec.crl, ios.crl, and string.crl). Identify the import lines, the structs, and one static factory method each. Bring any one of those types into a tiny program of your own and print something with it.</li><li>Why does this chapter claim exceptions are "invisible control flow"? Argue the counterpoint for two minutes in writing, then explain to a friend why Coral chooses explicit error values anyway.</li></ol></section>
       <nav class="chapter-nav"><a href="../../lengthy/00-a-gentle-start/index.html">← Previous</a><a href="../../lengthy/02-core-syntax-and-semantics/index.html">Next →</a></nav>
     </article>
     <footer class="site-footer">

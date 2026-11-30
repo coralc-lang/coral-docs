@@ -28,7 +28,7 @@ A `str` is the default parameter type for read-only text: it accepts a literal, 
 
 A `str` is a window into a book someone else holds; a `String` is a notebook you own. `str` is for reading, `String` for building.
 
-Read methods live in `core::str`; `std::text::strutil` adds free-function forms. The `str` methods are:
+Read methods live in `core::str`; `std::strutil` adds free-function forms. The `str` methods are:
 
     str s = "  Coral Text  ";
 
@@ -79,7 +79,7 @@ Two constructors interface with C:
 
 `fromCstr` pays the `strlen` scan once and returns a length-carrying view thereafter.
 
-`str::asString` does not allocate or copy: it builds a `String` whose pointer and length alias the `str`'s bytes, with capacity zero. It is only safe as a zero-copy bridge in argument position; never `free` it or let `@drop` run, or you deallocate someone else's memory. Use `String::from(s)` for an owned copy, and `asView` to borrow a `String` as a `str`.
+`str::asString` does not allocate or copy: it builds a `String` whose pointer and length alias the `str`'s bytes, with capacity zero. It is only safe as a zero-copy bridge in argument position; never `free` it or let `drop` run, or you deallocate someone else's memory. Use `String::from(s)` for an owned copy, and `asView` to borrow a `String` as a `str`.
 
 17.2 String: The Owned Buffer
 
@@ -93,7 +93,7 @@ Use `String` to build, accumulate, edit, or grow text. Its declaration matches a
 
 Construct one empty, with reserved capacity, from a view, or from a C string:
 
-    import(lib) std::text::string { String };
+    import std::string { String };
 
     String a = String::new();            // 17 bytes allocated, cap 16, len 0
     String b = String::withCap(1024);    // room for 1024 bytes up front (clamped to >= 7)
@@ -162,13 +162,13 @@ Two conversions are easy to confuse: `asView` borrows, `clone` allocates an inde
     str borrowed = sb.asView();        // no allocation, tied to sb's lifetime
     String owned  = sb.clone();        // allocates
 
-Use `asView` to pass a `String` where a `str` is wanted; use `clone` when the copy must outlive the original. A `String` is freed by `free` or `@drop`; a `str` is never freed. This is Chapter11 ownership applied to text.
+Use `asView` to pass a `String` where a `str` is wanted; use `clone` when the copy must outlive the original. A `String` is freed by `free` or `drop`; a `str` is never freed. This is Chapter11 ownership applied to text.
 
 17.3 The strutil Free Functions
 
-`std::text::strutil` exposes the same logic as free functions for functional style and pipelines:
+`std::strutil` exposes the same logic as free functions for functional style and pipelines:
 
-    import(lib) std::text::strutil {
+    import std::strutil {
         split, splitVec, trim, trimLeft, trimRight,
         startsWith, endsWith, contains,
         indexOf, indexOfChar, lastIndexOf,
@@ -216,9 +216,9 @@ Text has layers: a byte is a `u8`; an ASCII character is a byte with ASCII meani
 
 A byte is an envelope, a codepoint is a letter, and a UTF-8 character is the one-to-four envelopes needed to mail it. Counting envelopes and counting letters differ.
 
-`std::text::ascii` classifies and converts bytes in O(1):
+`std::ascii` classifies and converts bytes in O(1):
 
-    import(lib) std::text::ascii {
+    import std::ascii {
         isAscii, isAsciiDigit, isAsciiAlpha, isAsciiAlnum,
         isAsciiHex, isAsciiSpace, isAsciiUpper, isAsciiLower,
         toAsciiLower, toAsciiUpper, asciiDigitVal, asciiHexVal
@@ -239,9 +239,9 @@ For text known to be ASCII, these are all you need and faster than Unicode-aware
     bool ok   = utf8IsValid(s);                     // well-formed UTF-8?
     u32 w16   = utf16ToUtf8(0x00E9, out);           // one UTF-16 unit -> UTF-8
 
-`std::text::utf8` works on `(pointer, length)` buffers and returns `String` when it allocates:
+`std::utf8` works on `(pointer, length)` buffers and returns `String` when it allocates:
 
-    import(lib) std::text::utf8;
+    import std::utf8;
 
     u8 written = utf8::encodeCodepoint(cp, out);            // -> bytes written
     u32 code   = utf8::decodeCodepoint(s, len, &consumed);  // -> codepoint
@@ -257,7 +257,7 @@ Naming the layer makes the classic byte-versus-character bug visible. Beneath bo
 
 17.5 Formatting: print, println, and the Format Language
 
-Coral's formatting is checked at compile time. The entry points are the print family in `std::io::ios`:
+Coral's formatting is checked at compile time. The entry points are the print family in `std::ios`:
 
     pub void print<comptime T>(T fmt, ...)
     pub void println<comptime T>(T fmt, ...)
@@ -265,18 +265,18 @@ Coral's formatting is checked at compile time. The entry points are the print fa
     pub void eprintln<comptime T>(T fmt, ...)
     pub void vaprint(... args)
 
-    import(lib) std::io::ios { print, println, eprint, eprintln };
+    import std::ios { print, println, eprint, eprintln };
 
 Each takes a format string and a variadic tail. The `comptime` parameter lets the compiler check format and argument types together, so mismatches are build errors. `{}` takes the next argument, `{{` and `}}` are literal braces, and placeholder and argument counts must match exactly.
 
-`{}` dispatches on the argument's type. It handles built-in scalars, `bool`, `cchar`, `char`, both C strings, `str`, `String`, `rawptr`, manipulators, and any type implementing `@toStr`:
+`{}` dispatches on the argument's type. It handles built-in scalars, `bool`, `cchar`, `char`, both C strings, `str`, `String`, `rawptr`, manipulators, and any type implementing `toStr`:
 
     println("x = {}, y = {}", x, y);
     println("name = {}, age = {}", name, age);
 
-A type with neither a built-in printer nor `@toStr` is a compile error, so a struct cannot be printed as raw bytes. Add a `@toStr` conformance to fix it.
+A type with neither a built-in printer nor `toStr` is a compile error, so a struct cannot be printed as raw bytes. Add a `toStr` conformance to fix it.
 
-Explicit placeholders select a rendering: `{:d}` decimal, `{:x}` hexadecimal, `{:b}` binary, `{:p}` pointer, and `{..}` spreads an iterable with comma-and-space separators:
+Explicit placeholders select a rendering: `{:d}` decimal, `{:x}` hexadecimal, `{:b}` binary, `{:f}` float, `{:p}` pointer, and `{..}` spreads an iterable with comma-and-space separators:
 
     println("value = {:d} hex = {:x} bin = {:b}", n, n, n);
     println("at {:p}", ptr);
@@ -286,7 +286,7 @@ The integer formats accept only integers (`char` counts and renders its codepoin
 
 Format specifiers are few; manipulators handle the rest. They render specially and work through `{}`:
 
-    import(lib) std::io::ios { _spaces, _repeat, _hex, _bin, _fixed };
+    import std::ios { _spaces, _repeat, _hex, _bin, _fixed };
 
     println("{}right-aligned", _spaces(10));      // ten spaces, then the text
     println("{}", _repeat('-', 30));              // a rule of thirty dashes
@@ -298,7 +298,7 @@ Signatures are `_spaces(u64 count)`, `_repeat(u8 ch, u64 count)`, `_hex(u64 valu
 
 A three-line program using the format language:
 
-    import(lib) std::io::ios { println };
+    import std::ios { println };
 
     void main() {
         i64 n = 255;
@@ -309,7 +309,7 @@ Printing a number in several bases is common, and knowing `{}` consumes an argum
 
 For building a `String`, `std::fmt`'s `formatX` family converts one value and returns an owned `String`:
 
-    import(lib) std::fmt::fmt {
+    import std::fmt {
         formatInt, formatUint, formatFloat, formatHex,
         formatHexUpper, formatBin, formatChar,
         padLeft, padRight, repeat as repeatStr, join, joinVec
@@ -327,7 +327,7 @@ For building a `String`, `std::fmt`'s `formatX` family converts one value and re
 
 Signatures are `formatInt(i64 val, u64 radix, bool upper)`, `formatUint(u64 val, u64 radix, bool upper)`, `formatFloat(f64 val, u64 precision)`, `formatHex(u64 val, bool prefix)`, `formatBin(u64 val, bool prefix)`, and `formatChar(char c)`. Also `padLeft(str sv, usize width, u8 pad)`, `padRight(str sv, usize width, u8 pad)`, `repeat(str sv, usize count)`, `join(const str* parts, usize count, str sep)`, and `joinVec(const Vec<String>* parts, str sep)`. `String` has `padLeft`, `padRight`, `repeat`, and a static `join`.
 
-One caveat: `std::fmt` also exposes `String format(str f, ...)`, and it is a stub. It deletes exact `{}` pairs and substitutes nothing, copying every other byte unchanged; `{:x}` is left literally. It does not interpolate. `format("x = {}", 3)` yields `"x = "` with no error. Interpolation lives in `print`, `println`, `eprint`, and `eprintln`; use the `formatX` family to build strings.
+`std::fmt` also exposes the full format language for string building: `format` returns a new `String`, and `emitInto(String*, fmt, ...)` appends into one you already own — the same comptime format string and specifiers as `println`. Use `format`/`emitInto` for multi-piece messages and the `formatX` family for single-value conversion.
 
 17.6 The Parsing Layer
 
@@ -356,7 +356,7 @@ The JSON parser is the model. Its value type uses a tag rather than a recursive 
 
 Construction uses named constructors, and parsing returns a `Result`:
 
-    import(lib) std::parser::json { parseJson, serialize, JsonValue, JsonType, JsonPair };
+    import std::json { parseJson, serialize, JsonValue, JsonType, JsonPair };
 
     Result<JsonValue, ParseError> result = parseJson(text);
     if (result.isOk()) {
@@ -390,7 +390,7 @@ Read a value by switching on its `type` tag; the compiler checks exhaustiveness:
 
 CSV has its own streaming reader because of quoting rules. `CsvReader` reads one row at a time:
 
-    import(lib) std::parser::csv { CsvReader };
+    import std::csv { CsvReader };
 
     CsvReader reader = CsvReader::new(text);
     Vec<String> fields = Vec<String>::new();
@@ -405,27 +405,27 @@ CSV has its own streaming reader because of quoting rules. `CsvReader` reads one
 Other formats follow the same pattern: TOML returns a `TomlDoc`, INI an `IniFile`, XML an `XmlNode` tree, and UUID provides identifiers. Regex and URI round out the lower-level tools:
 
     // TOML
-    import(lib) std::parser::toml { parseToml, TomlDoc, TomlValue, TomlValueType };
+    import std::toml { parseToml, TomlDoc, TomlValue, TomlValueType };
     Result<TomlDoc, ParseError> t = parseToml(text);
     Option<TomlValue*> v = t.unwrap().get("title");
     Option<TomlValue*> nested = t.unwrap().getIn("server", "port");
 
     // INI
-    import(lib) std::parser::ini { IniFile, IniSection };
+    import std::ini { IniFile, IniSection };
     IniFile ini = IniFile::new();
     ini.parse(text);
     Option<IniSection*> section = ini.section("database");
     Option<String> host = ini.get("database", "host");
 
     // XML
-    import(lib) std::parser::xml { parseXml, serializeXml, XmlNode, XmlAttribute, XmlNodeType };
+    import std::xml { parseXml, serializeXml, XmlNode, XmlAttribute, XmlNodeType };
     Result<XmlNode, ParseError> x = parseXml(text);
     XmlNode node = XmlNode::element("greeting");
     if (node.hasAttr("lang")) { Option<str> lang = node.getAttr("lang"); }
     Option<XmlNode*> child = node.firstChild("name");
 
     // UUID
-    import(lib) std::parser::uuid { Uuid, uuidV4, parseUuid };
+    import std::uuid { Uuid, uuidV4, parseUuid };
     String fresh = uuidV4();                 // a new random v4 id as text
     Result<Uuid, ParseError> id = parseUuid("...");
 
@@ -435,9 +435,9 @@ Each parser models a typed document and returns a `Result`, so exhaustiveness ch
 
 Two more text tools come up constantly.
 
-`std::text::regex` wraps a regular-expression engine with a small API. Compile a `Regex` once and reuse it:
+`std::regex` wraps a regular-expression engine with a small API. Compile a `Regex` once and reuse it:
 
-    import(lib) std::text::regex { Regex, regexFlags };
+    import std::regex { Regex, regexFlags };
 
     Regex re;
     if (!re.compile("([0-9]+)-([0-9]+)", false)) {       // false = case-sensitive
@@ -456,9 +456,9 @@ Two more text tools come up constantly.
 
 `compile` takes a pattern and a `caseInsensitive` flag and reports validity. `matches` is anchored and whole-string, so it validates strict patterns; use `find` for substring search. `find` fills a `Vec<str>` with the whole match in slot zero and each capture after it; a non-participating group is the empty string, so the vector length matches the group count. The captured `str`s are views into the `Regex`'s scratch buffer and stay valid only until the next `find` or `free`, so copy anything you keep. `free` also releases the scratch buffer.
 
-`std::text::uri` parses a URL into its parts, saving the manual split-on-scheme, authority, and query dance:
+`std::uri` parses a URL into its parts, saving the manual split-on-scheme, authority, and query dance:
 
-    import(lib) std::text::uri { Uri };
+    import std::uri { Uri };
 
     Uri u = Uri::new();
     if (u.parse("https://user@example.com:8443/a/b?x=1#frag")) {
@@ -477,11 +477,11 @@ Two more text tools come up constantly.
 
 A CSV reader must split lines into fields, handle quoted fields containing commas, and convert numbers. The library's `CsvReader` handles the hard part:
 
-    import(lib) std::parser::csv { CsvReader, ParseError };
-    import(lib) std::text::string { String };
-    import(lib) std::text::strutil { trim };
-    import(lib) std::io::ios { parseF64, eprintln };
-    import(lib) std::vec { Vec };
+    import std::csv { CsvReader, ParseError };
+    import std::string { String };
+    import std::strutil { trim };
+    import std::ios { parseF64, eprintln };
+    import std::vec { Vec };
 
     f64 csvNumber(str field) {
         bool ok = false;
@@ -526,9 +526,9 @@ Two ownership details make the example correct. `CsvReader::new(text)` stores th
 
 Formatting is part of the text layer. A small size formatter shows the `formatX` family and `String` assembly together:
 
-    import(lib) std::fmt::fmt { formatFloat, padLeft };
-    import(lib) std::text::string { String };
-    import(lib) std::io::ios { println };
+    import std::fmt { formatFloat, padLeft };
+    import std::string { String };
+    import std::ios { println };
 
     str byteUnit(f64 bytes) {
         if (bytes < 1024.0)               return "B";
@@ -578,7 +578,7 @@ Formatting is part of the text layer. A small size formatter shows the `formatX`
 
 7. Conversion. Write `parseI64(str, bool*)` by hand without using the library, then compare its behaviour to `ios::parseI64` on the inputs `""`, `"-"`, `"12x"`, `" 12"`, and `"-9223372036854775808"`. Which inputs should fail, and which does the library reject that a naive loop would accept?
 
-8. Stub. Call `format("x = {}", 3)` from `std::fmt` and print the result. Explain in one paragraph why it does not interpolate and what you should use instead. This is a trap worth stepping in once, deliberately, in a test.
+8. Formatting. Call `format("x = {}, y = {:x}", 3, 255)` from `std::fmt`, print the result, then rebuild the same string with `emitInto` calls into a `String` you created yourself. State when each entry point is the right choice.
 
 9. Unicode. A user types an emoji (four UTF-8 bytes) into a name field limited to ten characters. Counted in bytes, how many can they type? Counted in codepoints, how many? Which should the limit use, and why?
 

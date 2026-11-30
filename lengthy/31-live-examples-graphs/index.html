@@ -34,7 +34,7 @@
 <p>Then there is the question of how to store a graph, and the trade is worth stating plainly. An adjacency list is one list per vertex, holding that vertex's neighbours. It uses memory proportional to the number of edges, and it makes "who are my neighbours" fast, which is what almost every traversal asks. An adjacency matrix is a grid of booleans (or weights), where entry (u, v) says whether u and v are connected. It turns "are these two connected" into a single lookup, but it uses memory proportional to the square of the number of vertices. For sparse graphs, meaning few edges relative to vertices, which is what the real world usually produces, the adjacency list wins by a mile. Unless a problem specifically needs constant-time edge queries, reach for the list. This chapter uses <code>Vec&lt;Vec&lt;...&gt;&gt;</code>: an outer vector indexed by vertex, each entry an inner vector of neighbours. That is the adjacency list, expressed with the containers of <a href="../16-collections-and-the-standard-library/index.html">Chapter 16</a>.</p>
 <p>A word on the size of these algorithms, so the rest of the chapter reads easily. Almost every traversal here is O(V + E): the cost of looking at every vertex and every edge once. Dijkstra adds a heap and becomes O((V + E) log V). Kruskal adds a sort and a union-find and becomes O(E log E). That small vocabulary of costs describes nearly everything in this chapter. After <a href="../29-live-examples-sorting-searching-and-complexity/index.html">Chapter 29</a>, you can read every one of them as "what happens when the input grows."</p>
 <p class="step-label">A note on the imports</p>
-<p>The graph is built from <code>import(lib) std::vec { Vec };</code>. BFS and Kahn's algorithm use <code>import(lib) std::collections::queue { Queue };</code>. The heaps in Dijkstra and Prim use <code>import(lib) std::collections::priorityqueue { PriorityQueue };</code>. Sorting edges by weight uses the <code>sortBy</code> method on <code>Vec</code>. Each relevant code block repeats the import it needs so it can be read on its own.</p>
+<p>The graph is built from <code>import std::vec { Vec };</code>. BFS and Kahn's algorithm use <code>import std::queue { Queue };</code>. The heaps in Dijkstra and Prim use <code>import std::priorityqueue { PriorityQueue };</code>. Sorting edges by weight uses the <code>sortBy</code> method on <code>Vec</code>. Each relevant code block repeats the import it needs so it can be read on its own.</p>
 <section><h2 id="s31-1">Representing a Graph</h2></section>
 <p class="step-label">The problem</p>
 <p>Build a graph type in Coral that can hold an undirected or directed graph with integer-named vertices, supports adding edges, and exposes each vertex's neighbours efficiently.</p>
@@ -42,7 +42,7 @@
 <p>A graph is a city map, and every intersection has a signpost listing the streets that leave it. An adjacency list is a filing cabinet with one drawer per intersection, and the drawer holds exactly the streets from that intersection. To find where you can go next, you open one drawer, not the whole cabinet.</p>
 <p class="step-label">Brute force, then better</p>
 <p>The naive representation is an adjacency matrix: an n×n grid of booleans, where <code>matrix[u][v]</code> is true if u and v are connected. It is simple, and it gives O(1) edge queries, but it stores n^2 entries whether or not there are that many edges. For a million-vertex, few-edge graph that is a trillion booleans, which is absurd. The adjacency list stores only the edges that exist, and every traversal in this chapter walks neighbours. So the list is both smaller and better shaped for the work.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::vec { Vec };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::vec { Vec };
 
 // adjacency list: one list of neighbours per vertex
 struct Graph {
@@ -52,7 +52,7 @@ struct Graph {
     Vec&lt;Vec&lt;i32&gt;&gt; adj;
 
     // build n empty drawers, so isolated vertices are still valid
-    static Graph new(usize n) {
+    Graph new(usize n) {
         Graph g = Graph {
             .n = n,
             .adj = Vec&lt;Vec&lt;i32&gt;&gt;::new()
@@ -97,7 +97,7 @@ struct Edge {
 <p>You are in a strange city and you want the fewest street-crossings to reach each corner. You start at your corner and mark it "zero." Then you visit every corner one step away and mark them "one." Then every unvisited corner two steps away and mark them "two," and so on. You never revisit a corner, because the first time you reach it is necessarily by the shortest route. If a shorter route existed, you would have found it in an earlier ring. That expanding-ring process is breadth-first search.</p>
 <p class="step-label">Brute force, then better</p>
 <p>The brute force explores every possible walk, which is exponential because walks can loop forever. BFS is smarter. It visits vertices in order of distance and stops as soon as a vertex is first reached: the first visit is the shortest visit. No edge ever needs to be examined again for that vertex. The tool that makes this happen is a queue, first-in first-out, so every vertex at distance d is dequeued before any at distance d+1.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::collections::queue { Queue };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::queue { Queue };
 
 void bfs(Graph* g, i32 source, Vec&lt;i32&gt;* dist) {
     for (usize i = 0; i &lt; g-&gt;n; i += 1) {
@@ -332,7 +332,7 @@ void dijkstra(Vec&lt;Vec&lt;Edge&gt;&gt;* adj, usize n, i32 source, Vec&lt;i64&g
     // rank is an upper bound on the depth of a tree
     Vec&lt;i32&gt; rank;
 
-    static DSU new(usize n) {
+    DSU new(usize n) {
         DSU d = DSU {
             .parent = Vec&lt;i32&gt;::new(),
             .rank = Vec&lt;i32&gt;::new()
@@ -514,7 +514,7 @@ i64 kruskal(usize n, Vec&lt;WEdge&gt;* edges) {
 <p>A satellite image with land and sea, and you want to count the continents. You scan cell by cell. When you hit land, you have found a new island; then you flood the whole island so you never count it again, walking from each land cell to its four neighbours and marking everything reachable. Each flood is one island.</p>
 <p class="step-label">Brute force, then better</p>
 <p>The brute force checks every land cell against every other to group them, which is quadratic in the number of cells and easy to get wrong. The graph view makes it linear. Each land cell is a vertex connected to its land neighbours, so counting islands is counting connected components: 30.3's problem on a grid, where the neighbours are the four adjacent cells instead of an adjacency list.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::collections::queue { Queue };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::queue { Queue };
 
 void exploreDir(Vec&lt;str&gt;* grid, Vec&lt;bool&gt;* visited, Queue&lt;i64&gt;* q, i64 r, i64 c, usize rows, usize cols) {
     // reject negative coordinates
@@ -584,8 +584,8 @@ i32 numIslands(Vec&lt;str&gt;* grid) {
 <p>You want to split a group of people into two teams so that no two people who dislike each other share a team. You put one person on team A, then everyone they dislike must go to team B, then everyone each of those dislikes must go back to A, and so on, alternating. If you ever meet someone who would have to be on both teams at once, no such split exists.</p>
 <p class="step-label">Brute force, then better</p>
 <p>The brute force tries all 2^V colourings, which is exponential. A single BFS does it in linear time: colour a starting vertex, then flood outward, giving every neighbour the opposite of its parent's colour. The first contradictory edge, one joining two vertices of the same colour, proves the graph is not bipartite.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::vec { Vec };
-import(lib) std::collections::queue { Queue };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::vec { Vec };
+import std::queue { Queue };
 
 bool isBipartite(Vec&lt;Vec&lt;i32&gt;&gt;* adj) {
     usize n = adj-&gt;count();
@@ -631,8 +631,8 @@ bool isBipartite(Vec&lt;Vec&lt;i32&gt;&gt;* adj) {
 <p>Several fires break out at once in different parts of a field, and each minute the fire spreads one step in every direction. Because there is no single source, all the rotten cells are sources from the first minute and their fronts advance together. The time a cell catches fire is the smallest of its distances to any source, which is precisely what a BFS started from all the sources at once computes.</p>
 <p class="step-label">Brute force, then better</p>
 <p>Running BFS once from every rotten cell and taking the per-cell minimum is O(V × (V + E)), quadratic and wasteful. The better method seeds the queue with every rotten cell before the main loop begins. BFS processes cells in non-decreasing distance order, so the first time a fresh cell is reached it is by the nearest source, and one pass does the whole job.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::vec { Vec };
-import(lib) std::collections::queue { Queue };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::vec { Vec };
+import std::queue { Queue };
 
 void rotCell(Vec&lt;Vec&lt;i32&gt;&gt;* grid, Queue&lt;i64&gt;* q, i32* fresh, i64 nr, i64 nc, usize rows, usize cols) {
     // reject negative coordinates
@@ -751,7 +751,7 @@ bool bellmanFord(i32 n, Vec&lt;WEdge&gt;* edges, i32 source, Vec&lt;i64&gt;* dis
 <p>You have a road atlas and want the shortest route between every pair of cities, not merely from one city. The insight is to admit intermediate cities one at a time. First consider only direct roads; then allow city 0 as a possible stop; then allow city 1 as well; and so on. When every city has been allowed as an intermediate, every shortest route has been found, because the stops on any shortest route are some subset of the cities.</p>
 <p class="step-label">Brute force, then better</p>
 <p>Running Dijkstra from every vertex is one option, but it cannot tolerate negative edges. Running Bellman-Ford from every vertex is O(V^2 × E), which is O(V^4) on a dense graph. Floyd-Warshall fills a single V × V table in O(V^3), and its three nested loops are the entire algorithm.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::vec { Vec };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::vec { Vec };
 
 void floydWarshall(Vec&lt;Vec&lt;i64&gt;&gt;* dist) {
     usize n = dist-&gt;count();
@@ -785,8 +785,8 @@ void floydWarshall(Vec&lt;Vec&lt;i64&gt;&gt;* dist) {
 <p>Each word is a vertex, and two words are adjacent when they differ in exactly one letter. The shortest transformation is then a shortest path in an unweighted graph, which is BFS. Start from the begin word, expand to every dictionary word one letter away, and stop the moment the end word appears. The number of layers you passed through is the length of the shortest ladder.</p>
 <p class="step-label">Brute force, then better</p>
 <p>The brute force builds the whole graph by comparing every pair of words for the one-letter difference, which is O(N^2 × L) just to build it, and then runs BFS. Since a word's neighbours can be generated on demand by scoring each unused dictionary word, the graph need not be built at all: BFS generates neighbours as it goes, and a visited flag stops a word from being enqueued twice.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::vec { Vec };
-import(lib) std::collections::queue { Queue };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::vec { Vec };
+import std::queue { Queue };
 
 bool oneLetterApart(str a, str b) {
     // different lengths cannot differ by one
@@ -847,9 +847,9 @@ i32 wordLadder(str begin, str end, Vec&lt;str&gt;* words) {
 <p>You are duplicating a web of friendships. You cannot simply copy one person's list of friends, because each friend must also be a fresh person whose own list points at the fresh versions. The trick is to keep a map from each original node to its copy: the first time you meet a node you make its copy and record it, and every later reference resolves to the recorded copy. That map is what stops the recursion from chasing a cycle forever.</p>
 <p class="step-label">Brute force, then better</p>
 <p>Without a map, a recursive copy would follow an edge and then follow it back, looping forever on any cycle. The map breaks the cycle: each node is cloned once, the clone is recorded before its neighbours are visited, and any later visit returns the recorded clone. This is memoization applied to a graph traversal.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::vec { Vec };
-import(lib) std::collections::hashmap { HashMap };
-import(lib) std::mman { alloc };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::vec { Vec };
+import std::hashmap { HashMap };
+import std::mman { alloc };
 
 struct GNode {
     i32 val;

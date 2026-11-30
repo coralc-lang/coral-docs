@@ -12,19 +12,19 @@ This chapter tours `std::io`: the tree, console I/O, files, buffering and binary
 
 18.0 The Whole I/O Surface at a Glance
 
-Every module below lives under `std::io`. The compiler prelude loads `std::io::ios` (with `std::text::string`, `std::option`, `std::result`, `std::vec`, `std::collections::arr`, and `core::str`), so `print`, `println`, `readLine`, `read`, `readVal`, the parsers, the manipulators, and `String` need no import.
+Every module below lives under `std::io`. The compiler prelude loads `std::ios` (with `std::string`, `std::option`, `std::result`, `std::vec`, `std::arr`, and `core::str`), so `print`, `println`, `readLine`, `read`, `readVal`, the parsers, the manipulators, and `String` need no import.
 
     module              purpose                          headline names
-    std::io::ios        console I/O and parsing          print println eprint vaprint readLine read readVal spaces hex parseI64
-    std::io::fs         files, dirs, metadata            fileOpen fileRead fileWrite readFileToString
-    std::io::bio        typed binary readers/writers     FileReader FileWriter readU32Le writeU32Be
-    std::io::fios       C FILE* buffered streams         FileHandle fileOpen fileReadAll fileWriteString
-    std::io::path       path string manipulation         join normalize extension stem parent filename
-    std::io::process    subprocesses                     spawn waitFor readStdout run exit
-    std::io::env        environment variables            get getInto set unset all
-    std::io::cmd        command-line arguments           ArgParser commandLine
-    std::io::log        structured logging               Logger LogLevel
-    std::io::term       ANSI terminal control            reset bold red cursorPos clearScreen
+    std::ios        console I/O and parsing          print println eprint vaprint readLine read readVal spaces hex parseI64
+    std::fs         files, dirs, metadata            fileOpen fileRead fileWrite readFileToString
+    std::bio        typed binary readers/writers     FileReader FileWriter readU32Le writeU32Be
+    std::fios       C FILE* buffered streams         FileHandle fileOpen fileReadAll fileWriteString
+    std::path       path string manipulation         join normalize extension stem parent filename
+    std::process    subprocesses                     spawn waitFor readStdout run exit
+    std::env        environment variables            get getInto set unset all
+    std::cmd        command-line arguments           ArgParser commandLine
+    std::log        structured logging               Logger LogLevel
+    std::term       ANSI terminal control            reset bold red cursorPos clearScreen
 
 Three facts hold. `fs` is the base module; it defines `IoError`, which the others return. The tree is layered: `fs` issues raw system calls, `fios` wraps buffered C `FILE*`, `bio` adds typed encoding, and `ios` provides console conveniences. The portable surface is identical across platforms; only the raw error codes in `IoError` differ.
 
@@ -32,7 +32,7 @@ Three facts hold. `fs` is the base module; it defines `IoError`, which the other
 
 Where does a printed value go?
 
-C uses the variadic `printf`, which trusts a runtime format string. Coral uses ordinary compile-time-checked functions in `std::io::ios`:
+C uses the variadic `printf`, which trusts a runtime format string. Coral uses ordinary compile-time-checked functions in `std::ios`:
 
     pub void print<comptime T>(T fmt, ...)
     pub void println<comptime T>(T fmt, ...)
@@ -49,7 +49,7 @@ C uses the variadic `printf`, which trusts a runtime format string. Coral uses o
 
 Formatting a line is the first job of most programs.
 
-    import(lib) std::io::ios { println, eprintln };
+    import std::ios { println, eprintln };
 
     void main() {
         i32 x = 255;
@@ -63,7 +63,7 @@ Formatting a line is the first job of most programs.
         eprintln("wrote {} bytes", 42);          // to stderr, not stdout
     }
 
-`{}` consumes the next argument and dispatches on its type. It handles built-in scalars, `bool`, `cchar`, `char`, both C string types, `str`, `String`, `rawptr`, manipulators, and any type implementing `@toStr`. Anything else is a compile error, so a struct cannot be printed as raw bytes.
+`{}` consumes the next argument and dispatches on its type. It handles built-in scalars, `bool`, `cchar`, `char`, both C string types, `str`, `String`, `rawptr`, manipulators, and any type implementing `toStr`. Anything else is a compile error, so a struct cannot be printed as raw bytes.
 
 `{{` prints a literal `{`, `}}` a literal `}`, and placeholder count must equal trailing argument count. `{:d}` is decimal, `{:x}` hexadecimal, `{:b}` binary, and `{:p}` a pointer. `{..}` spreads an iterable, separating elements with a comma and space.
 
@@ -75,7 +75,7 @@ Integer specifiers are integer-only; `char` counts as an integer and renders its
 
 Pass a manipulator when you want special rendering through plain `{}`. `ios` defines five:
 
-    import(lib) std::io::ios { _spaces, _repeat, _hex, _bin, _fixed };
+    import std::ios { _spaces, _repeat, _hex, _bin, _fixed };
 
     // a manipulator renders specially through the plain {} placeholder
     println("{}right-aligned", _spaces(10));   // ten spaces, then the text
@@ -88,7 +88,7 @@ The signatures are `_spaces(u64 count)`, `_repeat(u8 ch, u64 count)`, `_hex(u64 
 
 Two caveats:
 
-**`std::fmt::format` is a stub.** Declared `String format(str f, ...)`, it deletes exact `{}` pairs and substitutes nothing; `{:x}` is left literally. `format("x = {}", 3)` returns `"x = "`. Use `print`, `println`, `eprint`, or `eprintln` to interpolate, and the `formatX` family (`formatInt`, `formatFloat`, `formatHex`, and the rest) to build a `String`.
+**`std::format` is a stub.** Declared `String format(str f, ...)`, it deletes exact `{}` pairs and substitutes nothing; `{:x}` is left literally. `format("x = {}", 3)` returns `"x = "`. Use `print`, `println`, `eprint`, or `eprintln` to interpolate, and the `formatX` family (`formatInt`, `formatFloat`, `formatHex`, and the rest) to build a `String`.
 
 **Output is unbuffered, and `flush` is a no-op.** Each `print` builds a line in a 1024-byte stack buffer and issues one `write(2)`, so a line is never split across syscalls. `flush()` exists for symmetry and does nothing. A line printed before a crash is already on the terminal.
 
@@ -100,8 +100,8 @@ Reading is the mirror image of printing, and more delicate: input may be malform
 
     pub bool readLine(String* out)
 
-    import(lib) std::io::ios { readLine, println };
-    import(lib) std::text::string { String };
+    import std::ios { readLine, println };
+    import std::string { String };
 
     void main() {
         String line = String::new();
@@ -124,7 +124,7 @@ Reading is the mirror image of printing, and more delicate: input may be malform
     pub void read<comptime T>(T* out)
     pub T    readVal<T>()
 
-    import(lib) std::io::ios { read, readVal };
+    import std::ios { read, readVal };
 
     // read dispatches on the type of its output parameter
     i32 n = readVal<i32>();      // reads a line, parses an integer
@@ -145,7 +145,7 @@ The three `ios` parsers report success through an out-parameter:
     pub u64 parseU64(str sv, bool* ok)
     pub f64 parseF64(str sv, bool* ok)
 
-    import(lib) std::io::ios { parseI64, parseF64 };
+    import std::ios { parseI64, parseF64 };
 
     bool ok = false;
     // success is reported through the out-parameter, not the return value
@@ -160,8 +160,8 @@ Use this lightweight form when yes-or-no is enough and failure needs no detail. 
 
 A file begins with an open call that returns a handle or an error.
 
-    import(lib) std::io::fs { fileOpen, fileClose, File, IoError };
-    import(lib) std::result { Result };
+    import std::fs { fileOpen, fileClose, File, IoError };
+    import std::result { Result };
 
     // fileOpen returns a Result, never a sentinel value
     Result<File, IoError> opened = fileOpen("notes.txt", "r");
@@ -197,8 +197,8 @@ The library provides whole-file helpers, the first functions to reach for:
     pub Result<String, IoError> readFileToString(str path)
     pub Result<bool, IoError>   writeFileFromString(str path, const String* data)
 
-    import(lib) std::io::fs { readFileToString, writeFileFromString };
-    import(lib) std::text::string { String };
+    import std::fs { readFileToString, writeFileFromString };
+    import std::string { String };
 
     Result<String, IoError> loaded = readFileToString("notes.txt");
     if (loaded.isOk()) {
@@ -222,7 +222,7 @@ For existence or accessibility checks, and for deletion or renaming, no open is 
     pub Result<bool, IoError> deleteFile(str path)
     pub Result<bool, IoError> renameFile(str oldPath, str newPath)
 
-    import(lib) std::io::fs { fileExists, canAccess, deleteFile, renameFile, R_OK, W_OK };
+    import std::fs { fileExists, canAccess, deleteFile, renameFile, R_OK, W_OK };
 
     // absence is not an error here: fileExists simply returns false
     if (fileExists("config.txt")) { /* ... */ }
@@ -240,7 +240,7 @@ Every successful `fileOpen` needs exactly one `fileClose` on every path out, inc
 
 The raw `fs` functions issue one system call per operation. Two higher layers exist.
 
-`std::io::fios` wraps C's buffered `FILE*` in a distinct `FileHandle`:
+`std::fios` wraps C's buffered `FILE*` in a distinct `FileHandle`:
 
     // a distinct handle over the C library's opaque buffered FILE*
     pub distinct FileHandle = rawptr;
@@ -257,13 +257,13 @@ The raw `fs` functions issue one system call per operation. Two higher layers ex
 
 Buffering accumulates small reads and writes in user space, replacing many syscalls with one per buffer-full. For many short operations, this is the first performance lever.
 
-`std::io::bio` handles encoding, not buffering. It wraps an open `File` in `FileReader` or `FileWriter` for typed values in a chosen byte order:
+`std::bio` handles encoding, not buffering. It wraps an open `File` in `FileReader` or `FileWriter` for typed values in a chosen byte order:
 
     pub struct FileReader { i32 fd; ... }   // FileReader::fromFd(f)
     pub struct FileWriter { i32 fd; ... }   // FileWriter::fromFd(f)
 
-    import(lib) std::io::bio { FileReader, FileWriter };
-    import(lib) std::io::fs { fileOpen, fileClose, File };
+    import std::bio { FileReader, FileWriter };
+    import std::fs { fileOpen, fileClose, File };
 
     // "rb" opens the file in binary mode
     File f = fileOpen("data.bin", "rb").unwrap();
@@ -286,7 +286,7 @@ What is slow is crossing into the kernel, and the number of crossings depends on
 
 A path is a string with grammar, and `path` parses it without touching the disk. Every function is a pure string operation, so it works on paths that do not exist.
 
-    import(lib) std::io::path {
+    import std::path {
         join, normalize, absolute, changeExtension,
         extension, stem, parent, filename, isAbsolute, hasExtension
     };
@@ -319,7 +319,7 @@ Linux uses `/` and accepts `\`; Windows is the reverse. Use `join` and the acces
 
 `createDir` makes one directory; `createDirRecursive` creates missing components like `mkdir -p` and treats an existing directory as success. `mode` carries permission bits (`448` for owner-only `rwx`, `493` for `0755`). `removeDir` removes only an empty directory; walk and delete contents first. `openDir` returns a `Dir` read one entry at a time:
 
-    import(lib) std::io::fs {
+    import std::fs {
         openDir, readDirEntry, closeDir, Dirent, getFileType, statPath, Stat
     };
 
@@ -370,7 +370,7 @@ To classify an entry, stat it and read its mode:
 
 Three modules connect a program to its surroundings.
 
-`std::io::env` reads and writes environment variables:
+`std::env` reads and writes environment variables:
 
     pub Option<String> get(str name)
     pub bool getInto(str name, String* out)
@@ -378,9 +378,9 @@ Three modules connect a program to its surroundings.
     pub Result<bool, IoError> unset(str name)
     pub usize all(Vec<String>* out)
 
-    import(lib) std::io::env { get, getInto, set, unset, all };
-    import(lib) std::option { Option };
-    import(lib) std::text::string { String };
+    import std::env { get, getInto, set, unset, all };
+    import std::option { Option };
+    import std::string { String };
 
     Option<String> home = get("HOME");
     if (home.isSome()) {
@@ -400,7 +400,7 @@ Three modules connect a program to its surroundings.
 
 `get` returns an owned `String` in an `Option`; the caller frees it. `getInto` writes into a `String` you own, freeing its old contents first, and returns whether the variable was set. Absence is `None` or `false`, never an error. `set` and `unset` return `Result` because changing the environment can fail. `all` appends every `"NAME=VALUE"` entry to a `Vec<String>` and returns the count; free each string before disposing the vector.
 
-`std::io::process` runs other programs:
+`std::process` runs other programs:
 
     pub struct Process { i32 pid; i32 stdinFd; i32 stdoutFd; i32 stderrFd; }
     pub struct ProcessResult { i32 exitCode; bool signaled; i32 termSignal; }
@@ -417,8 +417,8 @@ Three modules connect a program to its surroundings.
 
 `run` spawns, drains both output pipes, waits, and returns the exit code. Use it when you only need success or failure.
 
-    import(lib) std::io::process { spawn, run, waitFor, readStdout, Process, ProcessResult };
-    import(lib) std::vec { Vec };
+    import std::process { spawn, run, waitFor, readStdout, Process, ProcessResult };
+    import std::vec { Vec };
 
     // run spawns, drains both pipes, waits, and returns the exit code
     i32 status = run("grep", args).unwrap();
@@ -441,7 +441,7 @@ Three modules connect a program to its surroundings.
 
 Arguments are a `Vec<str>`. `spawn` searches `PATH` like a shell; a path containing a slash is used as given. `ProcessResult` distinguishes a normal exit (`exitCode`, `signaled` false) from a signal death (`signaled` true, `termSignal` set). `exit(code)` terminates the current process immediately; prefer returning a code from `i32 main` when possible.
 
-`std::io::cmd` offers `ArgParser`, but its methods take `argc` and `argv` directly:
+`std::cmd` offers `ArgParser`, but its methods take `argc` and `argv` directly:
 
     // parse, hasFlag, and getOption all take argc/argv directly
     pub struct ArgParser {
@@ -450,7 +450,7 @@ Arguments are a `Vec<str>`. `spawn` searches `PATH` like a shell; a path contain
         String errMsg;
         usize pos;
 
-        static ArgParser new()
+        ArgParser new()
         void dispose()
         void parse(i32 argc, cchar** argv)
         bool hasFlag(i32 argc, cchar** argv, str shortFlag, str longFlag)
@@ -464,8 +464,8 @@ Arguments are a `Vec<str>`. `spawn` searches `PATH` like a shell; a path contain
 
 For `void main()`, use `commandLine()`, which returns the raw process command line as an `Option<str>`. On Linux it is `/proc/self/cmdline` with NUL separators; on Windows it is the string from `GetCommandLineA`. Reading `argv[1]` on Linux is a small scan:
 
-    import(lib) std::io::cmd { commandLine };
-    import(lib) std::option { Option };
+    import std::cmd { commandLine };
+    import std::option { Option };
 
     // Linux: argv[0]\0argv[1]\0...\0, return argv[1], or "" if absent.
     str firstArg() {
@@ -491,7 +491,7 @@ Do not assume `main` receives `argv` as in C. A `void main()` ignores the runtim
 
 Two convenience modules remain.
 
-`std::io::log` provides a leveled logger:
+`std::log` provides a leveled logger:
 
     pub variant LogLevel { Debug, Info, Warn, Error, Fatal }
 
@@ -499,7 +499,7 @@ Two convenience modules remain.
         LogLevel minLevel;
         String name;
 
-        static Logger new(str name, LogLevel minLevel)
+        Logger new(str name, LogLevel minLevel)
         void dispose()
         void setLevel(LogLevel level)
         bool enabled(LogLevel level)
@@ -510,7 +510,7 @@ Two convenience modules remain.
         void fatal(str msg)
     }
 
-    import(lib) std::io::log { Logger, LogLevel };
+    import std::log { Logger, LogLevel };
 
     Logger log = Logger::new("server", LogLevel::Info);
     log.debug("starting");            // dropped: below the minimum
@@ -521,7 +521,7 @@ Two convenience modules remain.
 
 `new` copies `name`, so `dispose` must free it; forgetting leaks one buffer. `enabled` tells whether a level passes the filter, letting callers skip expensive formatting. `Error` and `Fatal` go to stderr; the rest go to stdout. Lines are formatted `[LEVEL][name] message` through `println`/`eprintln`; there is no file sink or structured encoding.
 
-`std::io::term` emits ANSI escapes for color and cursor control:
+`std::term` emits ANSI escapes for color and cursor control:
 
     pub void reset()
     pub void bold() dim() italic() underline() blink() reverse() hidden() strikethrough()
@@ -535,7 +535,7 @@ Two convenience modules remain.
     pub void clearScreen() clearLine() clearToEnd() clearLineEnd()
     pub void saveCursor() restoreCursor() hideCursor() showCursor()
 
-    import(lib) std::io::term { green, reset, cursorUp, clearScreen };
+    import std::term { green, reset, cursorUp, clearScreen };
 
     green();
     println("this line is green");
@@ -554,14 +554,14 @@ Every outside-world function here returns `Result`, and every `Err` carries the 
     }
     // os(op) captures the calling thread's current error number
     pub extend IoError {
-        static IoError os(str op)
+        IoError os(str op)
     }
 
 The cases split failures by responsibility. `Os` means the operating system refused; `code` is the raw platform number and `op` names the operation (`"open"`, `"read"`, `"mkdir"`). `Eof` means the stream ended early, mainly from `bio`'s exact-count reads. `BadUsage` means the caller asked for something nonsensical, such as an invalid mode; no system call was made. `IoError::os(op)` is a library-internal constructor; user code inspects errors.
 
 Inspect one with an ordinary variant switch:
 
-    import(lib) std::io::fs { IoError };
+    import std::fs { IoError };
 
     void reportIoError(str path, IoError e) {
         // the three cases split failures by who is responsible
@@ -590,12 +590,12 @@ Handle the `Err` or propagate it; `unwrap` is the last resort, not a strategy. A
 
 This complete `wc` uses console I/O, file reading, argument access, string scanning, and error handling.
 
-    import(lib) std::io::ios { println, eprintln };
-    import(lib) std::io::fs { IoError, readFileToString };
-    import(lib) std::io::cmd { commandLine };
-    import(lib) std::text::string { String };
-    import(lib) std::option { Option };
-    import(lib) std::result { Result };
+    import std::ios { println, eprintln };
+    import std::fs { IoError, readFileToString };
+    import std::cmd { commandLine };
+    import std::string { String };
+    import std::option { Option };
+    import std::result { Result };
 
     // Linux: the raw command line is argv[0]\0argv[1]\0...\0.
     // Returns argv[1] as a view, or "" when there is none.
@@ -664,7 +664,7 @@ This complete `wc` uses console I/O, file reading, argument access, string scann
 
 The counting loop walks bytes once, incrementing `lines` at each newline and `words` on each whitespace-to-non-whitespace transition, matching `wc`. `text.at(i)` is bounds-checked, but the loop guarantees `i < text.len`. The byte count is `text.len`; no `strlen` walk occurs.
 
-`readFileToString` returned an owned `String`, so `text.free()` releases it. Library files use `#[[no_drop_all]]` and free by hand; ordinary code relies on `String`'s `@drop`, so never free twice.
+`readFileToString` returned an owned `String`, so `text.free()` releases it. Library files use `#[[no_drop_all]]` and free by hand; ordinary code relies on `String`'s `drop`, so never free twice.
 
 Three extensions remain as exercises: handle a final line without a newline, stream instead of reading the whole file, and count UTF-8 characters rather than bytes.
 
@@ -696,7 +696,7 @@ Three extensions remain as exercises: handle a final line without a newline, str
 
 13. Errors. Extend the word-count program so a missing file exits 2, a permission error exits 3, and any other `Os` error exits 1, using `op` and the error number. Which parts are portable?
 
-14. Stub. Call `std::fmt::format("value = {}", 42)` and print the result. Explain why it does not interpolate, and what to use instead for printing and for building a `String`.
+14. Stub. Call `std::format("value = {}", 42)` and print the result. Explain why it does not interpolate, and what to use instead for printing and for building a `String`.
 
 15. Putting it together. Turn the word-count example into `grep`: print each line containing a search string, prefixed with its line number. Add `-c` to print only the match count. Which `str` and `strutil` functions do you need, and how does ownership change when returning views?
 

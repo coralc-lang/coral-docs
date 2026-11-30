@@ -4,13 +4,13 @@ Live Examples: Networking
 
 Talking to Other Programs Over a Socket
 
-Appendix G lists the networking surface: `tcpListen`, `tcpAccept`, `tcpConnect`, `tcpSend`, `tcpRecv`, `tcpClose`, the UDP equivalents, and `sockaddr_in`. `std::io::net` wraps the operating-system calls every socket program uses; it hides nothing else.
+Appendix G lists the networking surface: `tcpListen`, `tcpAccept`, `tcpConnect`, `tcpSend`, `tcpRecv`, `tcpClose`, the UDP equivalents, and `sockaddr_in`. `std::net` wraps the operating-system calls every socket program uses; it hides nothing else.
 
 The API is IPv4 only, with no DNS, so connect to a dotted-quad literal. There is no TLS or HTTP library, and no timeouts: `tcpConnect`, `tcpRecv`, and `tcpSend` block until done or failed. There is no non-blocking mode, `select`, or `poll`, and no 'read whatever is available' primitive.
 
 Two properties shape every example. `tcpSend(sock, buf, len)` sends exactly `len` bytes, looping until all are accepted or an error occurs; a short count means the peer closed. `tcpRecv(sock, buf, len)` reads until `buf` is full or the peer closes, so `Ok(n)` with `n < len` means end of stream, never 'nothing right now.' TCP has no message boundaries, so you impose framing (41.3); UDP keeps them but is unordered and unretried.
 
-Imports are `std::io::net` for sockets and functions, `IoError` from `std::io::fs`, buffers from `std::mman`, and text from `String`; thread examples add `std::concurrent::thread` and `std::concurrent::mutex`.
+Imports are `std::net` for sockets and functions, `IoError` from `std::fs`, buffers from `std::mman`, and text from `String`; thread examples add `std::thread` and `std::mutex`.
 
 41.1 A TCP Echo Server
 
@@ -21,10 +21,10 @@ The idea. `tcpListen(port)` creates a listening socket on every IPv4 interface; 
 The implementation.
 
     // Socket calls, the handle type, and the shared error variant.
-    import(lib) std::io::net {
+    import std::net {
         tcpListen, tcpAccept, tcpRecv, tcpSend, tcpClose, TcpSocket
     };
-    import(lib) std::io::fs { IoError };
+    import std::fs { IoError };
 
     // Echo one connection to completion, one byte at a time.
     void echoLoop(TcpSocket client)
@@ -83,11 +83,11 @@ The idea. `tcpConnect(ip, port)` takes a dotted-quad string and a port, opens a 
 
 The implementation.
 
-    import(lib) std::io::net {
+    import std::net {
         tcpConnect, tcpRecv, tcpSend, tcpClose, TcpSocket
     };
-    import(lib) std::io::fs { IoError };
-    import(lib) std::text::string { String };
+    import std::fs { IoError };
+    import std::string { String };
 
     i32 main()
     {
@@ -139,11 +139,11 @@ The idea. Because `tcpRecv(sock, buf, n)` blocks until it has `n` bytes or the s
 
 The implementation.
 
-    import(lib) std::io::net {
+    import std::net {
         tcpListen, tcpAccept, tcpConnect, tcpSend, tcpRecv, tcpClose, TcpSocket
     };
-    import(lib) std::io::fs { IoError };
-    import(lib) std::text::string { String };
+    import std::fs { IoError };
+    import std::string { String };
 
     // Reads bytes into `out` until '\n' arrives, the peer closes, or `max`
     // bytes have been read. Returns the number of bytes appended.
@@ -218,12 +218,12 @@ The idea. An HTTP/1.0 request is a request line, headers, and a blank line, sepa
 
 The implementation.
 
-    import(lib) std::io::net {
+    import std::net {
         tcpConnect, tcpSend, tcpRecv, tcpClose, TcpSocket
     };
-    import(lib) std::io::fs { IoError };
-    import(lib) std::text::string { String };
-    import(lib) std::mman { alloc, dealloc };
+    import std::fs { IoError };
+    import std::string { String };
+    import std::mman { alloc, dealloc };
 
     i32 main()
     {
@@ -278,13 +278,13 @@ The idea. Read request headers until the blank line that ends them; method and p
 
 The implementation.
 
-    import(lib) std::io::net {
+    import std::net {
         tcpListen, tcpAccept, tcpSend, tcpRecv, tcpClose, TcpSocket
     };
-    import(lib) std::io::fs { IoError };
-    import(lib) std::text::string { String };
-    import(lib) std::fmt::fmt { formatInt };
-    import(lib) std::mman { alloc, dealloc };
+    import std::fs { IoError };
+    import std::string { String };
+    import std::fmt { formatInt };
+    import std::mman { alloc, dealloc };
 
     // Read request headers until CRLFCRLF, or the peer closes, or the cap.
     void readHeaders(TcpSocket client, u8* hdr, usize cap)
@@ -366,11 +366,11 @@ The idea. `udpSocket()` creates an unbound datagram socket, and `udpBind(&sock, 
 
 The implementation.
 
-    import(lib) std::io::net {
+    import std::net {
         udpSocket, udpBind, udpSendTo, udpRecvFrom, udpClose, UdpSocket
     };
-    import(lib) std::io::fs { IoError };
-    import(lib) std::mman { alloc, dealloc };
+    import std::fs { IoError };
+    import std::mman { alloc, dealloc };
 
     i32 main()
     {
@@ -444,14 +444,14 @@ The idea. Accept a connection, hand its socket to a new thread, and go back to a
 
 The implementation.
 
-    import(lib) std::io::net {
+    import std::net {
         tcpListen, tcpAccept, tcpRecv, tcpSend, tcpClose, TcpSocket
     };
-    import(lib) std::io::fs { IoError };
-    import(lib) std::concurrent::thread {
+    import std::fs { IoError };
+    import std::thread {
         threadCreate, threadJoin, Thread, ThreadError
     };
-    import(lib) std::mman { alloc, dealloc };
+    import std::mman { alloc, dealloc };
 
     // Bound the number of concurrent clients; each gets one thread.
     const u32 MAX_CLIENTS = 4;
@@ -531,14 +531,14 @@ The idea. A `Room` holds the list of connected sockets behind a mutex. A client 
 
 The implementation.
 
-    import(lib) std::io::net {
+    import std::net {
         tcpListen, tcpAccept, tcpRecv, tcpSend, tcpClose, TcpSocket
     };
-    import(lib) std::io::fs { IoError };
-    import(lib) std::concurrent::thread { threadCreate, Thread, ThreadError };
-    import(lib) std::concurrent::mutex { Mutex };
-    import(lib) std::text::string { String };
-    import(lib) std::mman { alloc, dealloc };
+    import std::fs { IoError };
+    import std::thread { threadCreate, Thread, ThreadError };
+    import std::mutex { Mutex };
+    import std::string { String };
+    import std::mman { alloc, dealloc };
 
     // Cap the room; a joining client beyond this is refused.
     const u32 ROOM_CAPACITY = 8;
@@ -688,9 +688,9 @@ The idea. `tcpConnect` returns `Result<TcpSocket, IoError>`, where `IoError`'s `
 
 The implementation.
 
-    import(lib) std::io::net { tcpConnect, tcpClose, TcpSocket };
-    import(lib) std::io::fs { IoError };
-    import(lib) std::time { sleepMs };
+    import std::net { tcpConnect, tcpClose, TcpSocket };
+    import std::fs { IoError };
+    import std::time { sleepMs };
 
     i32 main()
     {
@@ -751,6 +751,6 @@ Edge cases and variations. `IoError::BadUsage` is the library's own complaint ab
 
 7. Shared state. In 41.8, `broadcast` holds the mutex while calling `tcpSend`. Construct a scenario that stalls every client in the room, and describe the per-client output queue that would avoid it. What new synchronisation does that queue need?
 
-8. Honesty. List every feature a real HTTP client needs that `std::io::net` lacks (DNS, TLS, timeouts, chunked decoding, redirects), and for each say which layer should add it: this module, a library above it, or the application.
+8. Honesty. List every feature a real HTTP client needs that `std::net` lacks (DNS, TLS, timeouts, chunked decoding, redirects), and for each say which layer should add it: this module, a library above it, or the application.
 
 9. Design. Build a chat service supporting thousands of simultaneous connections. Using only this chapter's primitives, explain why thread-per-connection fails to scale, and sketch a design using a thread pool, non-blocking sockets, or both. Which missing API feature is the hard blocker for the non-blocking design, and why?

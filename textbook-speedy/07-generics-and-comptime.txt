@@ -51,11 +51,11 @@ Types can be generic too, and this is where the standard library lives: `Vec<T>`
     }
 
     pub extend<T> Box<T> {
-        static Box<T> of(T value) {
+        Box<T> of(T value) {
             return Box<T> { .value = value };
         }
 
-        T get() const {
+        T get() {
             return self.value;
         }
 
@@ -163,7 +163,7 @@ The normal cases simply work:
     println("pi is about {:.3}", 3.14159);
     println("items = {..}", values);      // spread an iterable, separated by ", "
 
-When `@isFormatLiteral` is false, the format was built at runtime, so the compiler cannot see it. Every argument is rendered through its built-in or `@toStr` path, with no placeholder checking. Most format strings are literals, and for those the check is free.
+When `@isFormatLiteral` is false, the format was built at runtime, so the compiler cannot see it. Every argument is rendered through its built-in or `toStr` path, with no placeholder checking. Most format strings are literals, and for those the check is free.
 
 Because the format and arguments are both visible during the build, a class of error that is a runtime crash in C is a build failure reported at the line.
 
@@ -210,7 +210,7 @@ The compiler evaluates the comptime block during instantiation; if the condition
 
 Four mechanisms can look interchangeable and are not.
 
-Ask what changes from use to use. If it is a type, use a generic type parameter. If it is a number known while building, use a value generic. If it is known only at runtime, use `any Trait`.
+Ask what changes from use to use. If it is a type, use a generic type parameter. If it is a number known while building, use a value generic. If it is known only at runtime, Coral has no trait objects — a function pointer or tagged struct is the honest tool (Chapter6).
 
 Use a generic type parameter when the code works for any type and produces a value of that type. `max<T>`, `Box<T>`, and `Vec<T>` only require the operations they use.
 
@@ -218,7 +218,7 @@ Use a value generic when a size or count is part of the type's identity. `Arr<T,
 
 Use `comptime` when the function must inspect its type arguments and choose behaviour, especially when the caller does not supply them, as with `print` and the other variadic formatters.
 
-Use `any Trait` (Chapter6) when the type is not known until runtime. A generic is monomorphised and static; a trait object is dynamic. A heterogeneous collection needs `any Trait`.
+A generic is monomorphised and static; there is no dynamic counterpart in Coral. A heterogeneous collection is a tagged struct or function-pointer table; a homogeneous one benefits from a generic.
 
 One question settles almost every case: is this known at compile time or at runtime? If at compile time, prefer a generic; if not, it must be `any`.
 
@@ -234,7 +234,7 @@ A fast lookup table whose contents are fixed before the program runs, computed d
     }
 
     pub extend<usize N> HashTable<N> {
-        static HashTable<N> build() {
+        HashTable<N> build() {
             var table = HashTable<N> { .slots = {} };
             comptime {
                 for (usize i = 0; i < N; i += 1) {
@@ -245,7 +245,7 @@ A fast lookup table whose contents are fixed before the program runs, computed d
         }
 
         #[[inline]]
-        u32 at(usize i) const {
+        u32 at(usize i) {
             return self.slots[i];
         }
     }
@@ -265,7 +265,7 @@ A ring buffer stores a fixed number of elements and overwrites the oldest when f
     }
 
     pub extend<T, usize N> Ring<T, N> {
-        static Ring<T, N> new() {
+        Ring<T, N> new() {
             return Ring<T, N> { .buffer = {}, .head = 0, .count = 0 };
         }
 
@@ -287,8 +287,8 @@ A ring buffer stores a fixed number of elements and overwrites the oldest when f
             return value;
         }
 
-        bool isFull() const { return self.count == N; }
-        bool isEmpty() const { return self.count == 0; }
+        bool isFull() { return self.count == N; }
+        bool isEmpty() { return self.count == 0; }
     }
 
 Both `T` and `N` are parameters, so `Ring<i32, 64>` and `Ring<str, 8>` are distinct generated types. The modulo arithmetic uses the constant `N`, so bounds are checkable and storage is exact. This is the standard library's `RingBuf`.
@@ -310,17 +310,17 @@ Encode the unit as a compile-time structure and let arithmetic track it. This co
     typedef Time   = Quantity<0, 1>;
 
     pub extend<usize M, usize S> Quantity<M, S> {
-        static Quantity<M, S> of(f64 v) {
+        Quantity<M, S> of(f64 v) {
             return Quantity<M, S> { .value = v };
         }
 
         // Multiplying adds exponents; the result is a new quantity type.
-        Quantity<M + AM, S + AS> mul<usize AM, usize AS>(Quantity<AM, AS> other) const {
+        Quantity<M + AM, S + AS> mul<usize AM, usize AS>(Quantity<AM, AS> other) {
             return Quantity<M + AM, S + AS> { .value = self.value * other.value };
         }
 
         // Adding is legal only between identical quantities.
-        Quantity<M, S> add(Quantity<M, S> other) const {
+        Quantity<M, S> add(Quantity<M, S> other) {
             return Quantity<M, S> { .value = self.value + other.value };
         }
     }
@@ -372,7 +372,7 @@ Value generics make the shape of the data part of the type; comptime computes ov
 
 10. Layout. Use `@sizeof` and `alignof` to write a comptime assertion that a wire struct is exactly twelve bytes and aligned to four. What happens at build time if a field is added and the assertion is wrong?
 
-11. Design. Should a serialiser take a generic `T` (whose body calls the serialise method) or an `any Serializable`? Answer for a list of mixed types, then for one known type.
+11. Design. Should a serialiser take a generic `T` (whose body calls the serialise method) or a tagged struct with a function pointer? Answer for a list of mixed types, then for one known type.
 
 12. Units. Extend the units example with a `divide` that subtracts exponents, and add a `Speed` type. What is the type of `Length / Time`, and how would the compiler react to adding a `Speed` to a `Time`?
 

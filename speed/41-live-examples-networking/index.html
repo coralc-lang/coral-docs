@@ -29,10 +29,10 @@
       <p class="chapter-kicker">Speed Edition · Chapter 41</p>
       <h1>Live Examples: Networking</h1>
       <p class="lead">Talking to Other Programs Over a Socket</p>
-      <p>Appendix G lists the networking surface: <code>tcpListen</code>, <code>tcpAccept</code>, <code>tcpConnect</code>, <code>tcpSend</code>, <code>tcpRecv</code>, <code>tcpClose</code>, the UDP equivalents, and <code>sockaddr_in</code>. <code>std::io::net</code> wraps the operating-system calls every socket program uses; it hides nothing else.</p>
+      <p>Appendix G lists the networking surface: <code>tcpListen</code>, <code>tcpAccept</code>, <code>tcpConnect</code>, <code>tcpSend</code>, <code>tcpRecv</code>, <code>tcpClose</code>, the UDP equivalents, and <code>sockaddr_in</code>. <code>std::net</code> wraps the operating-system calls every socket program uses; it hides nothing else.</p>
 <p>The API is IPv4 only, with no DNS, so connect to a dotted-quad literal. There is no TLS or HTTP library, and no timeouts: <code>tcpConnect</code>, <code>tcpRecv</code>, and <code>tcpSend</code> block until done or failed. There is no non-blocking mode, <code>select</code>, or <code>poll</code>, and no 'read whatever is available' primitive.</p>
 <p>Two properties shape every example. <code>tcpSend(sock, buf, len)</code> sends exactly <code>len</code> bytes, looping until all are accepted or an error occurs; a short count means the peer closed. <code>tcpRecv(sock, buf, len)</code> reads until <code>buf</code> is full or the peer closes, so <code>Ok(n)</code> with <code>n &lt; len</code> means end of stream, never 'nothing right now.' TCP has no message boundaries, so you impose framing (41.3); UDP keeps them but is unordered and unretried.</p>
-<p>Imports are <code>std::io::net</code> for sockets and functions, <code>IoError</code> from <code>std::io::fs</code>, buffers from <code>std::mman</code>, and text from <code>String</code>; thread examples add <code>std::concurrent::thread</code> and <code>std::concurrent::mutex</code>.</p>
+<p>Imports are <code>std::net</code> for sockets and functions, <code>IoError</code> from <code>std::fs</code>, buffers from <code>std::mman</code>, and text from <code>String</code>; thread examples add <code>std::thread</code> and <code>std::mutex</code>.</p>
 <section><h2 id="s41-1">A TCP Echo Server</h2></section>
 <p class="step-label">The problem</p>
 <p>Two programs must exchange bytes reliably, in order, over a connection either side can end. A TCP echo server is the smallest case: listen, accept one client, and echo every byte.</p>
@@ -40,10 +40,10 @@
 <p><code>tcpListen(port)</code> creates a listening socket on every IPv4 interface; ports below 1024 need privileges. <code>tcpAccept(listener)</code> blocks until a client connects and returns a socket for that conversation. <code>tcpRecv</code> reads, <code>tcpSend</code> writes, <code>tcpClose</code> closes. Because <code>tcpRecv</code> is read-exactly, a prompt reply reads one byte and echoes it.</p>
 <p>The implementation.</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">// Socket calls, the handle type, and the shared error variant.
-import(lib) std::io::net {
+import std::net {
     tcpListen, tcpAccept, tcpRecv, tcpSend, tcpClose, TcpSocket
 };
-import(lib) std::io::fs { IoError };
+import std::fs { IoError };
 
 // Echo one connection to completion, one byte at a time.
 void echoLoop(TcpSocket client)
@@ -98,11 +98,11 @@ i32 main()
 <p class="step-label">The idea</p>
 <p><code>tcpConnect(ip, port)</code> takes a dotted-quad string and a port, opens a socket, and performs the handshake. Failure is ordinary: nothing listening, wrong address, or no route. This client sends a line to 41.1's echo server and reads the reply a byte at a time, for the same read-exactly reason.</p>
 <p>The implementation.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::io::net {
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::net {
     tcpConnect, tcpRecv, tcpSend, tcpClose, TcpSocket
 };
-import(lib) std::io::fs { IoError };
-import(lib) std::text::string { String };
+import std::fs { IoError };
+import std::string { String };
 
 i32 main()
 {
@@ -150,11 +150,11 @@ i32 main()
 <p class="step-label">The idea</p>
 <p>Because <code>tcpRecv(sock, buf, n)</code> blocks until it has <code>n</code> bytes or the stream ends, <code>tcpRecv(sock, buf, 256)</code> waits for 256 bytes even when the line is five and the sender waits for a reply. The correct primitive reads one byte at a time and stops at the delimiter: slow but correct, and the only framing tool without a timeout or non-blocking mode. The helper returns bytes read, treating newline and clean close as the end.</p>
 <p>The implementation.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::io::net {
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::net {
     tcpListen, tcpAccept, tcpConnect, tcpSend, tcpRecv, tcpClose, TcpSocket
 };
-import(lib) std::io::fs { IoError };
-import(lib) std::text::string { String };
+import std::fs { IoError };
+import std::string { String };
 
 // Reads bytes into `out` until &#x27;\n&#x27; arrives, the peer closes, or `max`
 // bytes have been read. Returns the number of bytes appended.
@@ -225,12 +225,12 @@ i32 main()
 <p class="step-label">The idea</p>
 <p>An HTTP/1.0 request is a request line, headers, and a blank line, separated by CRLF. With <code>Connection: close</code>, the server sends the response and closes; since <code>tcpRecv</code> reports close as <code>Ok(0)</code>, reading until close needs no <code>Content-Length</code> parsing. The response prints as it arrives. With no DNS, the target must be an IPv4 literal, so the example points at 41.5.</p>
 <p>The implementation.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::io::net {
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::net {
     tcpConnect, tcpSend, tcpRecv, tcpClose, TcpSocket
 };
-import(lib) std::io::fs { IoError };
-import(lib) std::text::string { String };
-import(lib) std::mman { alloc, dealloc };
+import std::fs { IoError };
+import std::string { String };
+import std::mman { alloc, dealloc };
 
 i32 main()
 {
@@ -281,13 +281,13 @@ i32 main()
 <p class="step-label">The idea</p>
 <p>Read request headers until the blank line that ends them; method and path do not matter because every request gets the same page. Build a response with a status line, <code>Content-Length</code>, and the body, send it, and close. HTTP/1.0 closes after each response, so a single-threaded accept loop suffices at low traffic.</p>
 <p>The implementation.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::io::net {
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::net {
     tcpListen, tcpAccept, tcpSend, tcpRecv, tcpClose, TcpSocket
 };
-import(lib) std::io::fs { IoError };
-import(lib) std::text::string { String };
-import(lib) std::fmt::fmt { formatInt };
-import(lib) std::mman { alloc, dealloc };
+import std::fs { IoError };
+import std::string { String };
+import std::fmt { formatInt };
+import std::mman { alloc, dealloc };
 
 // Read request headers until CRLFCRLF, or the peer closes, or the cap.
 void readHeaders(TcpSocket client, u8* hdr, usize cap)
@@ -365,11 +365,11 @@ i32 main()
 <p class="step-label">The idea</p>
 <p><code>udpSocket()</code> creates an unbound datagram socket, and <code>udpBind(&amp;sock, port)</code> gives it a local port. <code>udpSendTo(&amp;sock, buf, len, ip, port)</code> sends one datagram; <code>udpRecvFrom(&amp;sock, buf, len)</code> receives one. Unlike TCP, a datagram is a unit: the receiver gets exactly the bytes sent in one call, and a short read is normal. Order and delivery are not guaranteed.</p>
 <p>The implementation.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::io::net {
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::net {
     udpSocket, udpBind, udpSendTo, udpRecvFrom, udpClose, UdpSocket
 };
-import(lib) std::io::fs { IoError };
-import(lib) std::mman { alloc, dealloc };
+import std::fs { IoError };
+import std::mman { alloc, dealloc };
 
 i32 main()
 {
@@ -439,14 +439,14 @@ i32 main()
 <p class="step-label">The idea</p>
 <p>Accept a connection, hand its socket to a new thread, and go back to accepting. The worker needs only the socket, so it travels in a small allocated struct the worker owns and frees when the conversation ends. This is thread per connection, the oldest scalable-server pattern. The API cannot detach a thread, so this accepts a bounded number of clients and joins them at the end.</p>
 <p>The implementation.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::io::net {
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::net {
     tcpListen, tcpAccept, tcpRecv, tcpSend, tcpClose, TcpSocket
 };
-import(lib) std::io::fs { IoError };
-import(lib) std::concurrent::thread {
+import std::fs { IoError };
+import std::thread {
     threadCreate, threadJoin, Thread, ThreadError
 };
-import(lib) std::mman { alloc, dealloc };
+import std::mman { alloc, dealloc };
 
 // Bound the number of concurrent clients; each gets one thread.
 const u32 MAX_CLIENTS = 4;
@@ -522,14 +522,14 @@ i32 main()
 <p class="step-label">The idea</p>
 <p>A <code>Room</code> holds the list of connected sockets behind a mutex. A client joins on connect, leaves on disconnect, and a line is broadcast to every socket except the sender. The mutex protects the list, not the sockets, so a send cannot race a join or leave.</p>
 <p>The implementation.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::io::net {
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::net {
     tcpListen, tcpAccept, tcpRecv, tcpSend, tcpClose, TcpSocket
 };
-import(lib) std::io::fs { IoError };
-import(lib) std::concurrent::thread { threadCreate, Thread, ThreadError };
-import(lib) std::concurrent::mutex { Mutex };
-import(lib) std::text::string { String };
-import(lib) std::mman { alloc, dealloc };
+import std::fs { IoError };
+import std::thread { threadCreate, Thread, ThreadError };
+import std::mutex { Mutex };
+import std::string { String };
+import std::mman { alloc, dealloc };
 
 // Cap the room; a joining client beyond this is refused.
 const u32 ROOM_CAPACITY = 8;
@@ -675,9 +675,9 @@ i32 main()
 <p class="step-label">The idea</p>
 <p><code>tcpConnect</code> returns <code>Result&lt;TcpSocket, IoError&gt;</code>, where <code>IoError</code>'s <code>Os</code> case carries the system error number and the failed operation. A refused connection is immediate, with <code>ECONNREFUSED</code> (111 on Linux). A dropped or filtered address produces no answer, so <code>connect</code> blocks for the kernel's default timeout and fails with <code>ETIMEDOUT</code> (110). The application controls only the number of attempts.</p>
 <p>The implementation.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::io::net { tcpConnect, tcpClose, TcpSocket };
-import(lib) std::io::fs { IoError };
-import(lib) std::time { sleepMs };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::net { tcpConnect, tcpClose, TcpSocket };
+import std::fs { IoError };
+import std::time { sleepMs };
 
 i32 main()
 {
@@ -721,7 +721,7 @@ i32 main()
 <p class="step-label">Edge cases and variations</p>
 <p><code>IoError::BadUsage</code> is the library's own complaint about a malformed address such as <code>"999.1.2.3"</code>, not a network failure. With no timeout parameter, the loop cannot bound a single attempt; it returns when the kernel decides, typically around a minute for a filtered host. There is no asynchronous cancellation either. Variation: retry only on <code>ETIMEDOUT</code>, give up immediately on <code>ECONNREFUSED</code>, and use a wall-clock budget rather than a fixed attempt count.</p>
 <section><h2 id="s41-10">Exercises</h2></section>
-<section class="exercises"><ol class="exercise-list"><li><span class="ex-label">Comprehension</span>Explain why <code>tcpRecv(sock, buf, 256)</code> cannot read a single line, and why a loop with a one-byte buffer fixes it at the cost of a system call per byte. What would a 'read whatever is available' call need from the operating system that this API does not use?</li><li><span class="ex-label">Trace</span>For the echo server of 41.1 and the client of 41.2, write the exact sequence of <code>listen</code>, <code>accept</code>, <code>connect</code>, <code>send</code>, and <code>recv</code> calls per process, and say which block and for how long during a one-line exchange.</li><li><span class="ex-label">Framing</span>Modify <code>readLine</code> in 41.3 to strip the trailing <code>\n</code> and to return an error (not a truncated line) when <code>max</code> is reached without a delimiter. Which behavior suits a chat protocol, and which a configuration file?</li><li><span class="ex-label">HTTP</span>Using 41.4 and 41.5 together, fetch the fixed page and confirm <code>Content-Length</code> matches the body bytes after the blank line. Change the body by one byte and show the client still works, explaining why the length must be recomputed.</li><li><span class="ex-label">UDP</span>Describe three ways a UDP message can fail to arrive with no error reported to either socket. For each, say whether TCP would have reported it and whether it would have retried.</li><li><span class="ex-label">Threads</span>In 41.7, the worker frees its <code>ClientJob</code> immediately after copying the socket. Explain why that is safe before the socket is closed, and what would go wrong if the socket itself were freed while the accept loop still read it.</li><li>Shared state. In 41.8, <code>broadcast</code> holds the mutex while calling <code>tcpSend</code>. Construct a scenario that stalls every client in the room, and describe the per-client output queue that would avoid it. What new synchronisation does that queue need?</li><li><span class="ex-label">Honesty</span>List every feature a real HTTP client needs that <code>std::io::net</code> lacks (DNS, TLS, timeouts, chunked decoding, redirects), and for each say which layer should add it: this module, a library above it, or the application.</li><li><span class="ex-label">Design</span>Build a chat service supporting thousands of simultaneous connections. Using only this chapter's primitives, explain why thread-per-connection fails to scale, and sketch a design using a thread pool, non-blocking sockets, or both. Which missing API feature is the hard blocker for the non-blocking design, and why?</li></ol></section>
+<section class="exercises"><ol class="exercise-list"><li><span class="ex-label">Comprehension</span>Explain why <code>tcpRecv(sock, buf, 256)</code> cannot read a single line, and why a loop with a one-byte buffer fixes it at the cost of a system call per byte. What would a 'read whatever is available' call need from the operating system that this API does not use?</li><li><span class="ex-label">Trace</span>For the echo server of 41.1 and the client of 41.2, write the exact sequence of <code>listen</code>, <code>accept</code>, <code>connect</code>, <code>send</code>, and <code>recv</code> calls per process, and say which block and for how long during a one-line exchange.</li><li><span class="ex-label">Framing</span>Modify <code>readLine</code> in 41.3 to strip the trailing <code>\n</code> and to return an error (not a truncated line) when <code>max</code> is reached without a delimiter. Which behavior suits a chat protocol, and which a configuration file?</li><li><span class="ex-label">HTTP</span>Using 41.4 and 41.5 together, fetch the fixed page and confirm <code>Content-Length</code> matches the body bytes after the blank line. Change the body by one byte and show the client still works, explaining why the length must be recomputed.</li><li><span class="ex-label">UDP</span>Describe three ways a UDP message can fail to arrive with no error reported to either socket. For each, say whether TCP would have reported it and whether it would have retried.</li><li><span class="ex-label">Threads</span>In 41.7, the worker frees its <code>ClientJob</code> immediately after copying the socket. Explain why that is safe before the socket is closed, and what would go wrong if the socket itself were freed while the accept loop still read it.</li><li>Shared state. In 41.8, <code>broadcast</code> holds the mutex while calling <code>tcpSend</code>. Construct a scenario that stalls every client in the room, and describe the per-client output queue that would avoid it. What new synchronisation does that queue need?</li><li><span class="ex-label">Honesty</span>List every feature a real HTTP client needs that <code>std::net</code> lacks (DNS, TLS, timeouts, chunked decoding, redirects), and for each say which layer should add it: this module, a library above it, or the application.</li><li><span class="ex-label">Design</span>Build a chat service supporting thousands of simultaneous connections. Using only this chapter's primitives, explain why thread-per-connection fails to scale, and sketch a design using a thread pool, non-blocking sockets, or both. Which missing API feature is the hard blocker for the non-blocking design, and why?</li></ol></section>
       <nav class="chapter-nav"><a href="../../speed/40-live-examples-inline-assembly-and-clobbers/index.html">← Previous</a><a href="../../speed/42-live-examples-data-and-persistence/index.html">Next →</a></nav>
     </article>
     <footer class="site-footer">

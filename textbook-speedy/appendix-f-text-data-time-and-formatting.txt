@@ -8,7 +8,7 @@ This appendix is one volume of the Coral Standard Library API reference; for a g
 
 `String` is re-exported into the prelude.
 
-### 24. `std::text::ascii`, ASCII / UTF-8 helpers
+### 24. `std::ascii`, ASCII / UTF-8 helpers
 
 ```coral
 pub bool isAscii(u8 b)
@@ -32,7 +32,7 @@ pub usize utf8CountChars(str s)
 pub bool utf8IsValid(str s)
 ```
 
-### 25. `std::text::string`, `String`
+### 25. `std::string`, `String`
 
 ```coral
 pub struct String
@@ -41,11 +41,11 @@ pub struct String
     usize len;
     usize cap;
 
-    static String new()
-    static String withCap(usize cap)
-    static String from(str sv)
-    static String fromCstr(const cchar* cstr)
-    static String join(str sep, const Vec<str>* parts)
+    String new()
+    String withCap(usize cap)
+    String from(str sv)
+    String fromCstr(const cchar* cstr)
+    String join(str sep, const Vec<str>* parts)
 
     String clone()
     void   free()
@@ -99,10 +99,10 @@ pub struct String
     usize  codepointCount()
     // helper: void _ensure(usize extra)
 }
-pub extend String : @drop { void drop(); }
+pub extend String : drop { void drop(); }
 ```
 
-### 26. `std::text::strutil`, String-view utilities
+### 26. `std::strutil`, String-view utilities
 
 ```coral
 pub usize  split(str sv, u8 delim, str* out, usize maxParts)
@@ -123,7 +123,7 @@ pub str    substr(str sv, usize start, usize len)
 pub bool   equalsIgnoreCase(str a, str b)
 ```
 
-### 27. `std::text::utf8`, UTF-8 codec
+### 27. `std::utf8`, UTF-8 codec
 
 ```coral
 pub u8     encodeCodepoint(u32 cp, u8* out)
@@ -137,7 +137,7 @@ pub Option<char> nextChar(const u8* s, usize len, usize* consumed)
 pub String encodeChar(char c)
 ```
 
-### 28. `std::text::uri`, `Uri`
+### 28. `std::uri`, `Uri`
 
 ```coral
 pub struct Uri
@@ -151,14 +151,14 @@ pub struct Uri
     String fragment;
     bool   hasPort;
 
-    static Uri new()
+    Uri new()
     void dispose()
     bool parse(str input)
 }
-pub extend Uri : @drop { void drop(); }
+pub extend Uri : drop { void drop(); }
 ```
 
-### 29. `std::text::regex`, `Regex` (POSIX ERE via libc)
+### 29. `std::regex`, `Regex` (POSIX ERE via libc)
 
 ```coral
 const i32 REG_EXTENDED = 1;
@@ -179,14 +179,14 @@ pub struct Regex
     bool find(str input, Vec<str>* groups)
 }
 pub i32 regexFlags(bool extended, bool icase, bool nosub)
-pub extend Regex : @drop { void drop(); }
+pub extend Regex : drop { void drop(); }
 ```
 
 ---
 
 ## std::data
 
-### 30. `std::data::option`, `Option<T>` (aka `std::option`, prelude)
+### 30. `std::option`, `Option<T>` (aka `std::option`, prelude)
 
 ```coral
 pub variant Option<T>
@@ -210,7 +210,7 @@ pub extend<T> Option<T>
 }
 ```
 
-### 31. `std::data::result`, `Result<T, E>` (aka `std::result`, prelude)
+### 31. `std::result`, `Result<T, E>` (aka `std::result`, prelude)
 
 ```coral
 pub variant Result<T, E>
@@ -271,10 +271,10 @@ pub void     sleepMs(u64 ms)
   is adjusted.
 - `sleepTimespec` / `sleepMs` do not retry a shortened sleep; a signal can wake
   them early (matching the old module).
-- `Timespec` / `Timeval` are plain value types with no `@drop`.
+- `Timespec` / `Timeval` are plain value types with no `drop`.
 
 ```coral
-import(lib) std::time { Timespec, nowMonotonic, subTimespec, sleepMs, timespecToF64 };
+import std::time { Timespec, nowMonotonic, subTimespec, sleepMs, timespecToF64 };
 
 Timespec t0 = nowMonotonic();
 sleepMs(10u);
@@ -295,11 +295,11 @@ pub struct Duration
     i64 sec;
     i64 nsec;
 
-    static Duration fromSecs(i64 s)
-    static Duration fromMillis(i64 ms)
-    static Duration fromMicros(i64 us)
-    static Duration fromNanos(i64 ns)
-    static Duration fromF64(f64 seconds)
+    Duration fromSecs(i64 s)
+    Duration fromMillis(i64 ms)
+    Duration fromMicros(i64 us)
+    Duration fromNanos(i64 ns)
+    Duration fromF64(f64 seconds)
 
     i64 asSecs()
     i64 asMillis()
@@ -336,7 +336,7 @@ pub Duration nanos(i64 ns)
 - `sleep()` bridges to `std::time::sleepTimespec`.
 
 ```coral
-import(lib) std::duration { Duration, seconds, millis };
+import std::duration { Duration, seconds, millis };
 
 Duration total = seconds(2).add(millis(500));
 println(total.asMillis());   // 2500
@@ -346,10 +346,11 @@ println(total.asMillis());   // 2500
 
 ## std::fmt
 
-### 39. `std::fmt::fmt`, String formatting
+### 39. `std::fmt`, String formatting
 
 ```coral
-pub String format(str f, ...)                 // NOTE: stub, see below
+pub void emitInto<comptime T>(String* out, T fmt, ... args)
+pub String format<comptime T>(T fmt, ... args)
 pub String formatInt(i64 val, u64 radix, bool upper)
 pub String formatUint(u64 val, u64 radix, bool upper)
 pub String formatFloat(f64 val, u64 precision)
@@ -364,6 +365,8 @@ pub String join(const str* parts, usize count, str sep)
 pub String joinVec(const Vec<String>* parts, str sep)
 // helper: u64 _clampRadix(u64 radix)
 ```
-> **Note:** `fmt::format` currently strips `{}` placeholders without
-> substituting arguments; use `io::ios`' `print`/`println` (whose format
-> handling is implemented in the compiler) for real formatting.
+`format` and `emitInto` take the same comptime format string and
+variadic tail as `ios::println` (`{}`, `{:d}`, `{:x}`, `{:b}`, `{:f}`,
+`{:p}`, `{..}`, `{{`/`}}` escapes) and interpolate through the same
+machinery; `format` returns a new `String`, `emitInto` appends into an
+existing one.

@@ -64,7 +64,7 @@ pub extern rawptr CreateFileA(const cchar* lpFileName, u32 dwDesiredAccess, u32 
 pub extern bool ReadFile(rawptr hFile, cchar* lpBuffer, u32 nNumberOfBytesToRead, u32* lpNumberOfBytesRead, rawptr lpOverlapped);</code></pre></div>
 <p>The Windows fragment shows longer names and types such as <code>u32</code> and <code>bool</code> where C has <code>unsigned</code> and its own boolean (see 20.4). Adding a missing binding is a one-line declaration.</p>
 <p>A complete binding can be tiny. This program opens and closes a file with no wrapper:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) platform::libc { open, close };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import platform::libc { open, close };
 
 void main() {
     i32 fd = open(C&quot;/etc/hosts&quot;, 0, 0);
@@ -163,8 +163,8 @@ i64 n = read(fd, (cchar*)buffer, 4096u);</code></pre></div>
 pub extern u64 fread(rawptr ptr, u64 size, u64 count, rawptr stream);
 pub extern i32 fclose(rawptr stream);</code></pre></div>
 <p>Wrap it in an owned type with a drop and a <code>Result</code>-returning open:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) platform::libc { fopen, fread, fclose };
-import(lib) std::text::string { String };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import platform::libc { fopen, fread, fclose };
+import std::string { String };
 
 pub struct File {
     rawptr handle;
@@ -176,7 +176,7 @@ pub variant FileError {
     Unknown { i32 code; },
 }
 
-pub extend File : @drop {
+pub extend File : drop {
     void drop() { fclose(self.handle); }
 }
 
@@ -194,7 +194,7 @@ pub Result&lt;usize, FileError&gt; fileRead(File* f, u8* buf, usize len) {
     u64 n = fread((rawptr)buf, 1u, len, f-&gt;handle);
     return (usize)n;
 }</code></pre></div>
-<p>The wrapper hides every awkward detail. <code>fopen</code>'s null becomes a typed <code>Result</code> error. The handle is owned and closed by <code>@drop</code>, so RAII works at the boundary. C-string conversion happens once inside. Callers write <code>fileOpen("config.txt")</code> and never hold a <code>rawptr</code> or remember to close.</p>
+<p>The wrapper hides every awkward detail. <code>fopen</code>'s null becomes a typed <code>Result</code> error. The handle is owned and closed by <code>drop</code>, so RAII works at the boundary. C-string conversion happens once inside. Callers write <code>fileOpen("config.txt")</code> and never hold a <code>rawptr</code> or remember to close.</p>
 <p>A wrapper turns a C library from a pile of footguns into a tool teammates can use without the C manual. Do the boundary work once, in one file.</p>
 <p>The wrapper also decides ownership. <code>File</code> owns the handle, so copying it would double-close; the wrapper must forbid copying or use reference counting. C did not decide this for you, so the wrapper must decide once and express it in the type.</p>
 <p>Two finishing details: map error codes to a small closed set, and group shared handling paths with <code>|</code>:</p>
@@ -204,7 +204,7 @@ pub Result&lt;usize, FileError&gt; fileRead(File* f, u8* buf, usize len) {
 }</code></pre></div>
 <p>This is the variants chapter's pattern matching applied at the boundary: a C integer becomes a compiler-checked Coral variant.</p>
 <p>When C reports failure with a sentinel and sets <code>errno</code>, the wrapper reads <code>errno</code> through its accessor. On POSIX, <code>errno</code> is reached through <code>__errno_location</code>, which returns a pointer to the current thread's error cell:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) platform::libc { __errno_location };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import platform::libc { __errno_location };
 
 i32 currentErrno() {
     return *__errno_location();
@@ -260,12 +260,12 @@ pub extern(&quot;C&quot;) i32 coral_entry(i32 argc, cchar** argv) {
     return run(argc, argv);
 }</code></pre></div>
 <p><code>extern("C")</code> asserts the C convention; <code>#[[no_mangle]]</code> keeps the symbol name. Together they make <code>coral_entry</code> visible and callable by that name. A callback needs no extra attributes beyond the C-compatible signature.</p>
-<p>Three rules keep the reverse direction safe. A Coral function passed to C must not throw, panic, or unwind across the boundary; communicate errors through return values. A <code>@drop</code> type must never be passed by value to C, because C cannot run the destructor; it may cross by pointer under the wrapper's ownership contract. Keep the exported surface small: every exported symbol is a contract with code you cannot see.</p>
+<p>Three rules keep the reverse direction safe. A Coral function passed to C must not throw, panic, or unwind across the boundary; communicate errors through return values. A <code>drop</code> type must never be passed by value to C, because C cannot run the destructor; it may cross by pointer under the wrapper's ownership contract. Keep the exported surface small: every exported symbol is a contract with code you cannot see.</p>
 <section><h2 id="s20-10">A Worked Example: Reading a File Through a Wrapper</h2></section>
 <p>This program reads a text file through the wrapper, keeping the mess in one module. First the wrapper:</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">// file.crl, the only module that mentions a rawptr
-import(lib) platform::libc { fopen, fread, fclose };
-import(lib) std::text::string { String };
+import platform::libc { fopen, fread, fclose };
+import std::string { String };
 
 pub struct File { rawptr handle; }
 pub variant FileError {
@@ -273,7 +273,7 @@ pub variant FileError {
     Unknown { i32 code; },
 }
 
-pub extend File : @drop {
+pub extend File : drop {
     void drop() { fclose(self.handle); }
 }
 
@@ -291,8 +291,8 @@ pub Result&lt;usize, FileError&gt; fileRead(File* f, u8* buf, usize len) {
     return Result&lt;usize, FileError&gt;::Ok { .value = (usize)fread((rawptr)buf, 1u, len, f-&gt;handle) };
 }</code></pre></div>
 <p>Then the program that uses it, which never sees C:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::io::ios { println, eprintln };
-import(lib) std::text::string { String };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::ios { println, eprintln };
+import std::string { String };
 import file;
 
 Result&lt;String, FileError&gt; readWholeFile(str path) {
@@ -324,7 +324,7 @@ void main() {
 <p><code>main</code> never sees a <code>rawptr</code>, <code>cchar</code>, or return code, only a <code>Result</code> and a <code>String</code>. The <code>File</code> is owned, so it closes automatically on success or failure. The buffer is a fixed array passed as pointer and length and converted by the wrapper. The boundary is invisible, and its discipline lives in one file.</p>
 <p>The wrapper does not hide failure, and should not: reading can fail, and failure is ordinary flow. C reported it with zero or null, the wrapper carried it as a <code>Result</code>, and the caller switched on it. The error never disappeared or surprised anyone. Speak both languages, decide once where translation happens, and let the rest of the code act as if C were never there.</p>
 <section><h2 id="s20-11">Exercises</h2></section>
-<section class="exercises"><ol class="exercise-list"><li><span class="ex-label">Comprehension</span>Write Coral signatures for C's <code>double clamp(double x, double lo, double hi);</code> and for one returning <code>char*</code>. Explain each type choice.</li><li><span class="ex-label">Comprehension</span>Distinguish Coral's <code>char</code>, <code>cchar</code>, and <code>u8</code>. Which crosses as C <code>char</code>, and what breaks if you choose wrong?</li><li><span class="ex-label">Implementation</span>Declare externs for <code>getpid</code>, <code>time</code>, and <code>getenv</code>, then print the process id and an environment variable. Handle <code>getenv</code> returning null.</li><li><span class="ex-label">Strings</span>Write a function taking a <code>str</code> and calling <code>strlen</code> on its C equivalent. Why convert first, what happens with a non-nul-terminated view, and how does a <code>C"..."</code> literal differ?</li><li><span class="ex-label">Layout</span>Define a packed struct for <code>struct { char tag; int value; }</code> and explain why <code>#[[packed]]</code> is required. What could the compiler do without it?</li><li><span class="ex-label">Drop</span>Write a wrapper for a C resource whose destructor frees it, show a use, and explain exactly when the destructor runs, including on error paths.</li><li><span class="ex-label">Errors</span>A C function returns <code>-1</code> and sets <code>errno</code>. Wrap it in a <code>Result</code>-returning Coral function, and explain how to reach <code>errno</code> and why it is thread-local.</li><li><span class="ex-label">Callbacks</span>Declare a C function taking a per-element callback, write and pass the Coral callback, and explain why the callback must avoid owned Coral types.</li><li><span class="ex-label">Export</span>Write a Coral function with C calling convention and unmangled name that C could call. Why does a <code>@drop</code> type not belong in its signature, even by pointer-as-value?</li><li>Design and meta. Design a wrapper for a C library you know (zlib, sqlite, a graphics library): which types become structs, which functions return <code>Result</code>s, and where destructors go. Then describe when calling C directly, with no wrapper, is right and why the wrapper is not worth its cost.</li></ol></section>
+<section class="exercises"><ol class="exercise-list"><li><span class="ex-label">Comprehension</span>Write Coral signatures for C's <code>double clamp(double x, double lo, double hi);</code> and for one returning <code>char*</code>. Explain each type choice.</li><li><span class="ex-label">Comprehension</span>Distinguish Coral's <code>char</code>, <code>cchar</code>, and <code>u8</code>. Which crosses as C <code>char</code>, and what breaks if you choose wrong?</li><li><span class="ex-label">Implementation</span>Declare externs for <code>getpid</code>, <code>time</code>, and <code>getenv</code>, then print the process id and an environment variable. Handle <code>getenv</code> returning null.</li><li><span class="ex-label">Strings</span>Write a function taking a <code>str</code> and calling <code>strlen</code> on its C equivalent. Why convert first, what happens with a non-nul-terminated view, and how does a <code>C"..."</code> literal differ?</li><li><span class="ex-label">Layout</span>Define a packed struct for <code>struct { char tag; int value; }</code> and explain why <code>#[[packed]]</code> is required. What could the compiler do without it?</li><li><span class="ex-label">Drop</span>Write a wrapper for a C resource whose destructor frees it, show a use, and explain exactly when the destructor runs, including on error paths.</li><li><span class="ex-label">Errors</span>A C function returns <code>-1</code> and sets <code>errno</code>. Wrap it in a <code>Result</code>-returning Coral function, and explain how to reach <code>errno</code> and why it is thread-local.</li><li><span class="ex-label">Callbacks</span>Declare a C function taking a per-element callback, write and pass the Coral callback, and explain why the callback must avoid owned Coral types.</li><li><span class="ex-label">Export</span>Write a Coral function with C calling convention and unmangled name that C could call. Why does a <code>drop</code> type not belong in its signature, even by pointer-as-value?</li><li>Design and meta. Design a wrapper for a C library you know (zlib, sqlite, a graphics library): which types become structs, which functions return <code>Result</code>s, and where destructors go. Then describe when calling C directly, with no wrapper, is right and why the wrapper is not worth its cost.</li></ol></section>
       <nav class="chapter-nav"><a href="../../speed/19-concurrency-and-parallelism/index.html">← Previous</a><a href="../../speed/21-build-system-and-tooling/index.html">Next →</a></nav>
     </article>
     <footer class="site-footer">

@@ -18,7 +18,7 @@ Object orientation serves a recurring shape: values that belong together plus th
 
 Object orientation makes the type the unit that holds both, and Coral keeps that productive idea. What Coral declines is the set of relationships class languages add on top: inheritance, overriding, and access control.
 
-The map: class becomes struct, instance becomes a value, constructor becomes a static factory, destructor becomes the scope plus `@drop`, inheritance becomes composition, the interface becomes the trait, virtual dispatch becomes `any Trait` or a function pointer, and encapsulation becomes the type plus `pub`.
+The map: class becomes struct, instance becomes a value, constructor becomes a static factory, destructor becomes the scope plus `drop`, inheritance becomes composition, the interface becomes the trait, virtual dispatch becomes `any Trait` or a function pointer, and encapsulation becomes the type plus `pub`.
 
 10.2 Structs Are the Class
 
@@ -37,7 +37,7 @@ The struct declares the data. `Vec<i32>` is the type, and a particular vector wi
 Behaviour lives in an extend block beside the declaration:
 
     pub extend<T> Vec<T> {
-        static Vec<T> new() {
+        Vec<T> new() {
             return Vec<T> { .data = null, .len = 0, .cap = 0 };
         }
 
@@ -121,7 +121,7 @@ The receiver is supplied by Coral, not written in the parameter list, and the ca
 A method belonging to the type rather than a value is `static`, and it has no `self`:
 
     pub extend Counter {
-        static Counter start() {
+        Counter start() {
             return Counter { .value = 0 };
         }
     }
@@ -151,7 +151,7 @@ A constructor brings an object into existence and leaves it in a valid state. It
 Coral's only constructor is the static factory. A static method fills the fields and returns the value, and the library's constructors all declare the variable, set every field, and return it.
 
     pub extend<T> Vec<T> {
-        static Vec<T> withCap(usize capacity) {
+        Vec<T> withCap(usize capacity) {
             return Vec<T> {
                 .data = alloc<T>(capacity),
                 .len  = 0,
@@ -193,9 +193,9 @@ The second form is `defer`, which binds a cleanup to a block and guarantees it o
         // fileClose(f) runs here, on every path out, including an early return
     }
 
-The third form is the compiler-provided `@drop` trait. A conforming type gets its cleanup emitted automatically at the end of every scope where a value dies, once, on every exit path, in reverse order of declaration, like the `defer` statements of the same scope:
+The third form is the compiler-provided `drop` trait. A conforming type gets its cleanup emitted automatically at the end of every scope where a value dies, once, on every exit path, in reverse order of declaration, like the `defer` statements of the same scope:
 
-    pub extend<T> SmartPtr<T> : @drop {
+    pub extend<T> SmartPtr<T> : drop {
         void drop() {
             self.dispose();
         }
@@ -205,7 +205,7 @@ With this conformance, every `SmartPtr<T>` local is released at its closing brac
 
 Most standard library files free by hand and disable automatic cleanup for the whole file with `#[[no_drop_all]]`, which keeps compile times down because every program compiles the library. Application files get automatic release. Never call `drop()` yourself; E1301 forbids it because the scope will also call it. To release early, call the ordinary cleanup method or scope the value.
 
-If a value conforms to `@drop`, the scope fires its `drop` on exit; a hand-written `drop()` call is E1301 because it would release twice. Call `dispose` to release early; otherwise let the scope do it once.
+If a value conforms to `drop`, the scope fires its `drop` on exit; a hand-written `drop()` call is E1301 because it would release twice. Call `dispose` to release early; otherwise let the scope do it once.
 
 10.8 Inheritance and Its Absence
 
@@ -226,7 +226,7 @@ Delegation is composition in action: a type contains another and forwards operat
     }
 
     pub extend<T> Queue<T> {
-        static Queue<T> new() {
+        Queue<T> new() {
             return Queue<T> { .inner = Deque<T>::new() };
         }
 
@@ -279,7 +279,7 @@ A drawing program that holds a list of shapes and reports the largest area would
 
     pub extend Circle : Shape {
         f64 area() const      { return 3.14159 * self.radius * self.radius; }
-        f64 perimeter() const { return 2.0 * 3.14159 * self.radius; }
+        f64 perimeter() { return 2.0 * 3.14159 * self.radius; }
         str name() const      { return "circle"; }
     }
 
@@ -347,7 +347,7 @@ A switch over a variant dispatches on the shape of a value, and the compiler che
     }
 
     pub extend Shape {
-        f64 area() const {
+        f64 area() {
             switch (self) {
                 Shape::Circle { radius }            => { 3.14159 * radius * radius; },
                 Shape::Rectangle { width, height }  => { width * height; },
@@ -414,7 +414,7 @@ The trait states the rules; each concrete shape implements it with its own field
 
     pub extend Square : Shape {
         f64 area() const      { return self.side * self.side; }
-        f64 perimeter() const { return 4.0 * self.side; }
+        f64 perimeter() { return 4.0 * self.side; }
         str name() const      { return "square"; }
     }
 
@@ -485,9 +485,9 @@ The in-memory implementation composes a `Vec<Record>` and forwards to it:
 
 10.19 The OOP Verdict
 
-Coral is not object-oriented in the class sense: no classes, no inheritance, no virtual methods, no overriding, no access modifiers, and no class-style destructor. The `@drop` trait and the scope provide automatic release.
+Coral is not object-oriented in the class sense: no classes, no inheritance, no virtual methods, no overriding, no access modifiers, and no class-style destructor. The `drop` trait and the scope provide automatic release.
 
-The object model is real: the struct is the class-like type, the method its behaviour, the factory its constructor, the scope and `@drop` its destructor, the trait its interface, and composition its inheritance. Coral keeps data and behaviour in one type, so every relationship is a visible value.
+The object model is real: the struct is the class-like type, the method its behaviour, the factory its constructor, the scope and `drop` its destructor, the trait its interface, and composition its inheritance. Coral keeps data and behaviour in one type, so every relationship is a visible value.
 
 10.20 Chapter10 Summary
 
@@ -503,7 +503,7 @@ Coral has no `public`, `private`, or `protected`. Encapsulation is the opaque ty
 
 A constructor is a static factory: declare the value, fill every field, return it, called with `::`. It establishes invariants, and there are no copy or move constructors.
 
-A destructor is the scope: release through a cleanup method such as `dispose`, through `defer`, or automatically through `@drop`, once per value in reverse declaration order. Library files opt out with `#[[no_drop_all]]`.
+A destructor is the scope: release through a cleanup method such as `dispose`, through `defer`, or automatically through `drop`, once per value in reverse declaration order. Library files opt out with `#[[no_drop_all]]`.
 
 Inheritance does not exist: no subtyping, mixins, abstract or sealed classes, overriding, virtual methods, diamond, or linearisation. Composition replaces is-a with has-a.
 

@@ -75,7 +75,7 @@ pub i32 add(i32 a, i32 b) { return a + b; }
 <p>Types and values: self, null, true, false, i8, i16, i32, i64, u8, u16, u32, u64, f32, f64, bool, char (for C compatibility).</p>
 <p>Compile-time: comptime, asm.</p>
 <p>The exact list matters less than the principle: the set of reserved words is small, and each one names a concept the language treats as fundamental. No sprawling list of context-sensitive keywords, no words that mean different things depending on where they appear. What a reserved word means is fixed, and that stability is part of what makes Coral predictable. A language with thirty context-sensitive keywords expects its users to hold a lookup table in their heads. Coral expects you to learn a compact set of concepts once, and then read any program fluently.</p>
-<p>For the built-ins the compiler knows by name, the <code>@</code>-prefixed calls such as <code>@sizeof</code>, <code>@typeof</code>, and <code>@assert</code>, along with the built-in traits <code>@drop</code> and <code>@toStr</code>, see Appendix B.</p>
+<p>For the built-ins the compiler knows by name, the <code>@</code>-prefixed calls such as <code>@sizeof</code>, <code>@typeof</code>, and <code>@assert</code>, along with the built-in traits <code>drop</code> and <code>toStr</code>, see Appendix B.</p>
 <section><h2 id="s2-5">Whitespace and Semicolons</h2></section>
 <p>Whitespace is insignificant in Coral. Spaces, tabs, and newlines are all interchangeable separators between tokens. Indentation is a matter of style, not syntax. The compiler does not care whether a block is indented with two spaces, four spaces, or tabs, and it does not use indentation to determine structure. Structure comes from explicit delimiters: braces for blocks, parentheses for grouping, and semicolons to terminate statements.</p>
 <p>This is a deliberate design decision, and it is worth understanding because it is one of the places where Coral distinguishes itself from modern languages that rely on indentation. Indentation-sensitive languages like Python make the visual layout of code meaningful, which has a real cost: a file that was reformatted with the wrong indent level, a line that lost a leading space, a comment that breaks a block, all silently change the meaning of the program. The terrifying property of a whitespace bug is that the code still looks right. The eyes see the shape that was intended; the compiler sees the shape that was written. Coral rejects that fragility entirely. The block structure of a Coral program is explicit, so reformatting code, moving blocks, and merging files can never change behavior. You can blind-join two files with a pasted brace and the compiler will tell you exactly where the structure broke.</p>
@@ -105,26 +105,29 @@ _fprintFloat(fd,
 <p>In plain words, the number in an integer type's name is how many bits of memory it uses: i8 is an 8-bit signed integer, u64 is a 64-bit unsigned integer. "Signed" means the type can hold negative values; "unsigned" means it holds only zero and positive values. More bits give a wider range of values but use more memory. Picking a type is choosing how much room a value gets, and the type name tells you that room exactly.</p>
 <p>There is no arbitrary-precision integer in the standard language. Fixed-width integers are the whole story, and that is a deliberate choice for a systems language. The width of an integer is a promise the program makes to the machine. When a data structure is serialized to a file, or a value is passed to an operating system call, or a register is loaded, the exact width matters. Coral makes the width explicit in the type, so there is never ambiguity about how many bytes a value occupies or what range it can hold. Need arithmetic beyond 64 bits? Compose it from 64-bit pieces. The language gives you the exact tools to do that correctly, and the standard library demonstrates the pattern where it matters, for example in the duration and timestamp types keeping nanoseconds without overflow.</p>
 <p>The signed integer range is -2^(width-1) through 2^(width-1)-1. The unsigned integer range is 0 through 2^width-1. The standard library declares these limits as named constants, and they are worth knowing because they are the boundaries of what each type can represent:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">INT8_MIN = -128
-INT8_MAX = 127
-INT16_MIN = -32768
-INT16_MAX = 32767
-INT32_MIN = -2147483648
-INT32_MAX = 2147483647
-INT64_MIN = -9223372036854775808
-INT64_MAX = 9223372036854775807
-U8_MAX = 255
-U16_MAX = 65535
-U32_MAX = 4294967295
-U64_MAX = 18446744073709551615</code></pre></div>
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub const INT8_MIN = -128;
+pub const INT8_MAX = 127;
+pub const INT16_MIN = -32768;
+pub const INT16_MAX = 32767;
+pub const INT32_MIN = -2147483648;
+pub const INT32_MAX = 2147483647;
+pub const INT64_MIN = -9223372036854775808;
+pub const INT64_MAX = 9223372036854775807;
+pub const U8_MAX = 255u;
+pub const U16_MAX = 65535u;
+pub const U32_MAX = 4294967295u;
+pub const U64_MAX = 18446744073709551615u;</code></pre></div>
 <p>These constants live in the core module of the standard library, and they are the canonical way to refer to the limits of a type. Writing U32_MAX instead of 4294967295 makes the intent of the code visible and makes the value unmissable. It also rescues you from a genuinely embarrassing class of bug, the off-by-one-in-the-mantissa typo, because the constant is checked once, at its declaration, and everywhere else it is a name.</p>
 <section><h2 id="s2-8">Integer Semantics</h2></section>
 <p>Integer arithmetic in Coral is modular. Operations on a fixed-width integer wrap around at the width of the type, in the two's complement representation that all modern hardware uses. This is the same behavior as C and the same behavior as the hardware itself. There is no hidden promotion to arbitrary precision, no automatic bignum, and no runtime exception thrown on overflow. Adding one to the maximum unsigned value of a type produces zero. Subtracting one from zero produces the maximum value. Signed overflow follows the same modular rules.</p>
 <p>This behavior is not a weakness. It is the honest expression of what the hardware does, and it is exactly what a systems programmer needs when working with counters, hashes, addresses, and bit patterns. The alternative, silently inserting arbitrary-precision arithmetic, or raising errors on overflow, would change the meaning of systems code and destroy performance. Consider an address counter: wraps are a fact of memory layout, and code that handles them has to rely on the wrap being a wrap, not an intervention. Coral chooses the hardware's semantics because Coral programs frequently are the hardware's behavior, written down.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">u8 v = 255;
-v = v + 1;   // v is now 0; the byte wrapped around
-u8 w = 0;
-w = w - 1;   // w is now 255</code></pre></div>
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub void main()
+{
+    u8 v = 255;
+    v = v + 1;   // v is now 0; the byte wrapped around
+    u8 w = 0;
+    w = w - 1;   // w is now 255
+}</code></pre></div>
 <p>A common beginner trap is to assume every oversize value is caught. Only literals are: a constant that does not fit its declared type is a compile-time error, T0010 "literal out of range". Arithmetic on runtime values is not checked, so it wraps around quietly. If a counter must reach a number larger than its type can hold, choose a wider type up front. For most counting this costs nothing on a 64-bit machine, so <code>u64</code> is a safe default when you are unsure.</p>
 <p>The practical consequence is that you must think about range when you write arithmetic. If a value can exceed the width of its type, you must either choose a wider type or handle the wrap explicitly. The standard library does this constantly. When a duration type stores time in two 64-bit fields rather than in one, it is because a single 64-bit value would overflow for spans it needs to represent. When a vector computes a new capacity as double the old capacity, it does so knowing that doubling stops being valid when the size approaches the maximum, and it checks before it doubles for exactly that reason.</p>
 <p>The signedness of a type is part of its meaning. Signed types are used for values that can be negative: counts that go below zero, differences, offsets. Unsigned types are used for values that are naturally non-negative: lengths, capacities, sizes, indices, byte values. Mixing signed and unsigned values in an expression is legal and common, but the width of the result is determined by the types involved, and the compiler is careful about conversions. When a value crosses between signed and unsigned, the code makes the conversion explicit. This explicitness is what prevents the classic C bugs where a negative value silently becomes a huge unsigned value and comparisons behave in surprising ways. Coral does not invent a rule that bans the mix; it demands that the crossing be visible, so the reviewer's eye lands on the cast, and the thought is already half-formed: is this the right conversion?</p>
@@ -140,9 +143,12 @@ u16 hostPort = htons(wirePort); // htons: host order from network order</code></
 <section><h2 id="s2-10">Floating-Point Semantics</h2></section>
 <p>Coral's floating-point types, f32 and f64, follow the IEEE 754 standard, which is the floating-point standard implemented by every modern CPU. An f32 is a single-precision float, 32 bits wide, with approximately 7 significant decimal digits of precision. An f64 is a double-precision float, 64 bits wide, with approximately 15 to 17 significant decimal digits of precision. When a program needs to be exact, it does not reach for floating point; when a program needs range and speed across orders of magnitude, floating point is what the hardware offers, and Coral's f32 and f64 are exactly the hardware.</p>
 <p>The first thing every programmer must understand about IEEE 754 floating point is that it cannot represent most decimal fractions exactly. The fraction one tenth, written in decimal as 0.1, cannot be written exactly in the binary representation floating point uses, just as the fraction one third cannot be written exactly in decimal. That is not a bug in the language or the hardware. It is an inherent property of representing real numbers with a finite number of bits. The consequence is the famous hazard: adding 0.1 to 0.2 does not produce exactly 0.3. It produces the nearest representable value to 0.3, which differs from 0.3 in the last bit. A direct equality comparison of the result against 0.3 fails.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">f64 sum = 0.1 + 0.2;
-if (sum == 0.3) { /* does not run */ }
-if ((sum - 0.3) &lt; 1e-9) { /* runs: they are close enough */ }</code></pre></div>
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub void main()
+{
+    f64 sum = 0.1 + 0.2;
+    if (sum == 0.3) { /* does not run */ }
+    if ((sum - 0.3) &lt; 1e-9) { /* runs: they are close enough */ }
+}</code></pre></div>
 <p>This is not a defect to be papered over; it is a fact to be respected. The rules of floating-point work are these. Never compare two floating-point values for exact equality unless you have proven they are exactly representable, compare with a tolerance instead, checking that the absolute difference is small. Never accumulate money in floating point; use integer counts of the smallest unit. A whole category of accounting software bugs is born precisely here, and none of them needed to be. Understand that repeated floating-point operations accumulate rounding error, and that algorithms differ in how much they accumulate. Two mathematically identical formulas can diverge wildly once evaluated in finite precision, and numerical analysis exists precisely to tell you which form to write. The standard library provides the elementary transcendental and math functions, sine, cosine, square root, logarithm, and the rest, and those return correctly rounded or near-correctly rounded results. But no function can make a finite representation of an infinite real number line exact.</p>
 <p>IEEE 754 also defines the special values that arithmetic on a finite representation produces. Positive infinity and negative infinity arise when a result is too large to represent. The not-a-number value, NaN, arises from operations that have no mathematically defined result, such as zero divided by zero. NaN has the property that it is not equal to anything, including itself, and a comparison against NaN always yields false. The standard library defines the limits of the floating-point types, the largest finite values and the smallest positive normal values, and the constants are there for the same reason the integer limits are: to name the boundaries explicitly.</p>
 <p>Floating-point literals and constants in Coral follow the conventional forms. A decimal number with a fractional part is a float literal. An exponent form, a mantissa followed by e and a power of ten, expresses very large and very small magnitudes compactly. The extreme values are written exactly this way in the limits module, and the constants make the boundary values readable.</p>
@@ -177,7 +183,9 @@ if (p != null) { /* the Coral way: a comparison that is a bool */ }</code></pre>
 <p>Read that line the way the machine does: first the pointer is checked, and only if it survived does anything touch it. The ordering is a promise, written into the language, that lets you combine checks and dereferences in one breath.</p>
 <section><h2 id="s2-14">Void</h2></section>
 <p>The void type is the type of nothing. It exists because a function that performs work and returns no value must have a return type, and that return type is void. A function declared to return void returns no value, and a return statement in a void function carries no expression.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">void greet()
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::ios { println };
+
+void greet()
 {
     println(&quot;Hello.&quot;);
 }</code></pre></div>
@@ -225,25 +233,31 @@ var ok = true;   // ok is a bool</code></pre></div>
 <p>Coral's inference is local and modest by design. It infers the type of a variable from its initializer; it does not infer function parameter types, does not infer return types, and does not run a global inference engine over the whole program. The philosophy is that types should be explicit where they matter, which is at every boundary: every function's parameters, every function's return type, every struct's fields, every global constant. Inference is applied only where the type is immediately obvious and redundant to write, and the result is a language that is expressive without ever hiding its types. You will always be able to find a type by looking at the declaration that owns it; inference never sends you on a chase across the program.</p>
 <p>The ranged for loop makes particular use of var. When iterating over a container, the loop variable can be declared with var, letting the compiler determine the element type from the container:</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">for (var arg : args) print(arg);</code></pre></div>
-<p>The element type comes from the container, the loop variable's type follows, and nothing redundant is written. The body does not care what the element type is called; it only needs to agree with the container. (Printing here means the <code>print</code> function imported from the standard library's I/O module, as in <code>import(lib) std::io::ios { print };</code>.)</p>
+<p>The element type comes from the container, the loop variable's type follows, and nothing redundant is written. The body does not care what the element type is called; it only needs to agree with the container. (Printing here means the <code>print</code> function imported from the standard library's I/O module, as in <code>import std::ios { print };</code>.)</p>
 <section><h2 id="s2-18">Mutability</h2></section>
 <p>Mutability in Coral is explicit. A value that can be changed is declared as a variable, and a value that cannot be changed is declared as a constant. The distinction is visible at the point of declaration, and the compiler enforces it.</p>
 <p>A const declaration introduces a name bound to a value that cannot be reassigned. The value is fixed for the entire program or the entire scope. The standard library's constants are the purest form of this: the integer limits, the clock constant, the endianness flags. They are named values that cannot change, and the compiler will refuse any attempt to assign to them.</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">const i32 CLOCK_MONOTONIC = 1;
 pub const INT32_MAX = 2147483647;</code></pre></div>
 <p>A variable, declared with an explicit type or with var, can be reassigned freely, and assignment is written with the single equals sign, as in C.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">u64 pos = 0;
-pos = pos + 1;</code></pre></div>
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub void main()
+{
+    u64 pos = 0;
+    pos = pos + 1;
+}</code></pre></div>
 <p>The distinction between const and var is a distinction of names, not of syntax style. There is no separate syntax for a "let" versus a "var"; the declaration keyword states mutability directly. A reader looking at a declaration knows immediately whether the name is fixed or changeable, and the compiler holds both sides of that promise. One keyword, one meaning, no exceptions, and therefore no surprises.</p>
 <p>Coral also uses const in pointer and parameter types, where it means something related but distinct: the data referred to is treated as read-only through that reference. A parameter declared as const u8* is a pointer to read-only bytes. The function can read through the pointer but cannot modify the bytes it points to, and the compiler enforces this within the function body. This is the const-correctness model inherited from C, and it is how Coral expresses read-only access to shared data without copying it. Throughout the standard library, functions that do not modify their inputs declare those inputs const, so what a function reads and what it modifies is written in its signature, where a caller can see it without reading the body.</p>
 <section><h2 id="s2-19">Scope</h2></section>
 <p>Scope is the region of the program in which a name is visible. Coral's scoping rules are the block-scoping rules of C-like languages, and they are simple and predictable.</p>
 <p>In plain words, scope is the stretch of code where a name still means something. Step outside that stretch and the name no longer exists. The braces <code>{ }</code> are the walls: a name created inside a pair of braces is only usable inside them.</p>
 <p>A block is a group of statements between braces. Names declared inside a block are visible from their declaration to the end of that block, and they are not visible outside it. A block can be nested inside another block, and the inner block can see the names of the outer block, while the outer block cannot see the names of the inner block. A function body is a block, so a local variable is visible from its declaration to the end of the function, or to the end of the inner block in which it was declared, whichever comes first.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">{
-    u64 inner = 1;     // visible only inside this block
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub void main()
+{
     {
-        u64 x = inner; // an inner block can see outer names
+        u64 inner = 1;     // visible only inside this block
+        {
+            u64 x = inner; // an inner block can see outer names
+        }
     }
 }
 // inner is not visible here</code></pre></div>
@@ -252,12 +266,18 @@ pos = pos + 1;</code></pre></div>
 <section><h2 id="s2-20">Shadowing</h2></section>
 <p>Shadowing is the situation where a name declared in an inner scope has the same name as a name in an outer scope. The inner declaration takes precedence within its block, and the outer name is hidden, or shadowed, for the duration of the inner block.</p>
 <p>Shadowing is legal in Coral, and it behaves the way C programmers expect. When a block declares a variable with a name that already exists in an outer scope, the inner variable is a separate entity, with its own storage, and it is the one used within the block. Assignments inside the block refer to the inner variable, not the outer one. When the block ends, the inner variable disappears, and the outer variable is visible again, unchanged by whatever happened to the shadowing variable.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">u64 count = 0;
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">void process(u64 v) {}
+
+pub void main()
 {
-    u64 count = total; // a fresh variable, unrelated to the outer one
-    process(count);    // uses the inner one
-}
-// the outer count is still 0 here</code></pre></div>
+    u64 total = 10;
+    u64 count = 0;
+    {
+        u64 count = total; // a fresh variable, unrelated to the outer one
+        process(count);    // uses the inner one
+    }
+    // the outer count is still 0 here
+}</code></pre></div>
 <p>If this is your first language, shadowing can look like a bug: the same name apparently meaning two things. The rule to hold on to is that the inner name is a completely separate variable, with its own storage. The outer one is simply hidden until the inner block ends, and it is left untouched.</p>
 <p>The classic use of shadowing is a loop counter or an intermediate value inside a loop or condition. Each iteration of a loop can declare a fresh variable with the same name, and the code inside the loop is written without inventing names that vary per iteration.</p>
 <p>Shadowing is a tool, and like every tool it has a discipline. Shadowing a name to create a fresh, more specific meaning in a small scope is idiomatic. Shadowing a name simply to reuse a convenient identifier, hiding the outer meaning for a large region, makes code confusing. The standard library shadows freely where the shadow is tight and local, and avoids it where the shadow would hide meaning. The rule of thumb: a shadow that lives three lines is a convenience; a shadow that lives three hundred lines is a lie, and the reader it lies to is mainly you, six months from now.</p>
@@ -315,7 +335,6 @@ b = tmp;</code></pre></div>
 <p>Variables are declared type-first, or with var for local type inference. Constants are immutable, variables are mutable, and const pointers express read-only access.</p>
 <p>Scope is block-scoped, shadowing is legal and local, and assignment uses the single equals sign with compound and increment operators available.</p>
 <p>Local variables live on the stack, constants live in static storage, dynamic collections live on the heap through the allocator interface, and short-lived values may live in registers at the compiler's choice.</p>
-<p>The type-first principle, types written before names and enforced by the compiler, is the foundation of Coral's readability and its safety.</p>
       <nav class="chapter-nav"><a href="../../lengthy/01-foundation-and-philosophy/index.html">← Previous</a><a href="../../lengthy/03-operators-and-expressions/index.html">Next →</a></nav>
     </article>
     <footer class="site-footer">

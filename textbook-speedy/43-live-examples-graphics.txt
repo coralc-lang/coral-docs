@@ -10,7 +10,7 @@ This chapter builds those rules: a PPM framebuffer, a gradient, Bresenham lines,
 
 Two conventions matter. A pixel is a unit square centered at `(x + 0.5, y + 0.5)`, starting at byte `(y * width + x) * 3`, with y pointing down. Colors are floats in `[0, 1]`, blended there and converted to bytes only at the end, in one clamping, rounding place. Arithmetic in `u8` wraps: `200 + 100` becomes `44`, and the gradient tears.
 
-Imports: `Vec` from `import(lib) std::vec { Vec };`, file functions from `import(lib) std::io::fs`, `formatInt` from `import(lib) std::fmt::fmt`, `String` from `import(lib) std::text::string`, and math helpers from `import(lib) std::math::math`. `println` is from `std::io::ios`; `Vec` and `str` are prelude names.
+Imports: `Vec` from `import std::vec { Vec };`, file functions from `import std::fs`, `formatInt` from `import std::fmt`, `String` from `import std::string`, and math helpers from `import std::math`. `println` is from `std::ios`; `Vec` and `str` are prelude names.
 
 Section 43.1 defines the shared scaffolding once: `Image`, `Color`, `toByte`, and `writePPM`. Later sections reuse it, like the `Graph` of Chapter 31.
 
@@ -24,11 +24,11 @@ PPM in binary `P6` form: magic `P6`, whitespace, decimal width, whitespace, heig
 
 The implementation.
 
-    import(lib) std::vec { Vec };
-    import(lib) std::io::ios { println };
-    import(lib) std::io::fs { fileOpen, fileClose, fileWrite, File, IoError };
-    import(lib) std::fmt::fmt { formatInt };
-    import(lib) std::text::string { String };
+    import std::vec { Vec };
+    import std::ios { println };
+    import std::fs { fileOpen, fileClose, fileWrite, File, IoError };
+    import std::fmt { formatInt };
+    import std::string { String };
 
     struct Image {
         usize w;             // width in pixels
@@ -36,7 +36,7 @@ The implementation.
         Vec<u8> px;          // w * h * 3 bytes, RGB, row-major, row 0 on top
 
         // Allocate a black w-by-h image: reserve up front, then zero-fill.
-        static Image new(usize w, usize h) {
+        Image new(usize w, usize h) {
             Image img = Image {
                 .w = w,
                 .h = h,
@@ -130,8 +130,8 @@ The approach. Work in floating point on `[0, 1]` and convert to bytes only when 
 
 The implementation.
 
-    import(lib) std::vec { Vec };
-    import(lib) std::io::ios { println };
+    import std::vec { Vec };
+    import std::ios { println };
 
     // A color in linear [0, 1] per channel; bytes only at the very end.
     struct Color {
@@ -200,8 +200,8 @@ The approach. The algorithm handles all eight octants using absolute deltas, tra
 
 The implementation.
 
-    import(lib) std::vec { Vec };
-    import(lib) std::io::ios { println };
+    import std::vec { Vec };
+    import std::ios { println };
 
     // Guard the cast: negative coordinates are off-image.
     void plotSafe(Image* img, isize x, isize y, u8 r, u8 g, u8 b) {
@@ -256,8 +256,8 @@ The approach. Start at `(x, y) = (radius, 0)` with an error term that is exactly
 
 The implementation.
 
-    import(lib) std::vec { Vec };
-    import(lib) std::io::ios { println };
+    import std::vec { Vec };
+    import std::ios { println };
 
     // Plot only if in-image; negative coordinates are dropped.
     void plotPixel(Image* img, isize x, isize y, u8 r, u8 g, u8 b) {
@@ -320,9 +320,9 @@ The approach. The weight of A is the area of triangle PBC divided by the area of
 
 The implementation.
 
-    import(lib) std::vec { Vec };
-    import(lib) std::io::ios { println };
-    import(lib) std::math::math { minF64, maxF64, floor, ceil };
+    import std::vec { Vec };
+    import std::ios { println };
+    import std::math { minF64, maxF64, floor, ceil };
 
     // Twice the signed area of triangle (a, b, p): the barycentric edge test.
     // Half the cross product of (b - a) and (p - a).
@@ -403,9 +403,9 @@ The approach. Represent an affine transform as `a b c / d e f`, meaning `x' = a*
 
 The implementation.
 
-    import(lib) std::vec { Vec };
-    import(lib) std::io::ios { println };
-    import(lib) std::math::math { sin, cos };
+    import std::vec { Vec };
+    import std::ios { println };
+    import std::math { sin, cos };
 
     // A point in the plane.
     struct P2 {
@@ -418,22 +418,22 @@ The implementation.
         f64 d; f64 e; f64 f;      // y' = d*x + e*y + f
 
         // The do-nothing transform.
-        static Affine identity() {
+        Affine identity() {
             return Affine { .a = 1.0, .b = 0.0, .c = 0.0,
                             .d = 0.0, .e = 1.0, .f = 0.0 };
         }
         // Shift x by tx and y by ty.
-        static Affine translate(f64 tx, f64 ty) {
+        Affine translate(f64 tx, f64 ty) {
             return Affine { .a = 1.0, .b = 0.0, .c = tx,
                             .d = 0.0, .e = 1.0, .f = ty };
         }
         // Stretch the axes independently.
-        static Affine scale(f64 sx, f64 sy) {
+        Affine scale(f64 sx, f64 sy) {
             return Affine { .a = sx,  .b = 0.0, .c = 0.0,
                             .d = 0.0, .e = sy,  .f = 0.0 };
         }
         // Rotation about the origin, in radians.
-        static Affine rotate(f64 angle) {
+        Affine rotate(f64 angle) {
             return Affine { .a = cos(angle), .b = -sin(angle), .c = 0.0,
                             .d = sin(angle), .e =  cos(angle), .f = 0.0 };
         }
@@ -497,7 +497,7 @@ The implementation.
 
 Cost and notes. Composing two transforms is a constant number of multiplies and adds, and a chain collapses to one matrix before any point is touched. Transforming `n` points is O(n), one matrix-vector multiply each. This is why graphics systems insist on matrices: a million vertices under fifty transforms pays for fifty compositions once, then one multiply per vertex. `sin` and `cos` are evaluated once when the rotation matrix is built.
 
-Edge cases and variations. A zero scale collapses the shape to a line or point and makes the transform non-invertible; drawing shows the collapse, but texture mapping or hit-testing must detect it. Rotation is about the origin, so rotating an off-center shape also swings it; "rotate about a point" is `translate(center).mul(rotate).mul(translate(-center))`. `drawPolygon` always closes, drawing an outline rather than an open path. A full three-by-three matrix can also apply shear, the same six numbers plus two. A 2D camera stores the inverse transform to turn screen coordinates back into world coordinates for picking. Keeping translation separate from the linear part, as `std::math::matrix`'s `Mat2` and `Mat4` do, is preferable when one rotation applies to many objects at different positions.
+Edge cases and variations. A zero scale collapses the shape to a line or point and makes the transform non-invertible; drawing shows the collapse, but texture mapping or hit-testing must detect it. Rotation is about the origin, so rotating an off-center shape also swings it; "rotate about a point" is `translate(center).mul(rotate).mul(translate(-center))`. `drawPolygon` always closes, drawing an outline rather than an open path. A full three-by-three matrix can also apply shear, the same six numbers plus two. A 2D camera stores the inverse transform to turn screen coordinates back into world coordinates for picking. Keeping translation separate from the linear part, as `std::matrix`'s `Mat2` and `Mat4` do, is preferable when one rotation applies to many objects at different positions.
 
 43.7 Text: A 5x7 Bitmap Font
 
@@ -509,8 +509,8 @@ The approach. Build the font once as a `Vec<u8>`, seven bytes per glyph, in a fi
 
 The implementation.
 
-    import(lib) std::vec { Vec };
-    import(lib) std::io::ios { println };
+    import std::vec { Vec };
+    import std::ios { println };
 
     // Append one glyph as seven row bytes, top row first, low five bits used.
     void glyph(Vec<u8>* font, u8 r0, u8 r1, u8 r2, u8 r3, u8 r4, u8 r5, u8 r6) {
@@ -628,14 +628,14 @@ The approach. Build a ray direction per pixel from a pinhole camera looking down
 
 The implementation.
 
-    import(lib) std::vec { Vec };
-    import(lib) std::io::ios { println };
-    import(lib) std::math::math { sqrt };
+    import std::vec { Vec };
+    import std::ios { println };
+    import std::math { sqrt };
 
     struct Vec3 {
         f64 x; f64 y; f64 z;
 
-        static Vec3 new(f64 x, f64 y, f64 z) {
+        Vec3 new(f64 x, f64 y, f64 z) {
             return Vec3 { .x = x, .y = y, .z = z };
         }
         Vec3 add(Vec3 o) { return Vec3 { .x = self.x + o.x, .y = self.y + o.y, .z = self.z + o.z }; }
@@ -745,7 +745,7 @@ The implementation.
 
 Cost and notes. O(width × height × spheres): one quadratic solve per sphere per pixel, a few dots, one `sqrt`, no allocation. The per-hit `sqrt` dominates and can be avoided by comparing squared distances when only the nearest matters. Shadows, reflections, and multiple lights are small additions to the same per-pixel loop.
 
-Edge cases and variations. A miss, or a hit behind the camera, falls through to the sky. Shading is flat Lambert with no shadows, the most visible simplification. `normalize` returns zero for a zero input, preventing division by zero but giving no shading; these directions are never zero. Add a second light and sum the terms. A shadow ray toward the light, one more `hitSphere` call, darkens blocked pixels. Reflection traces a reflected ray and mixes its color, the recursive step that makes it a tracer. Environment maps and distance-function surfaces extend the same loop. `std::math::vector` provides a `Vec3`.
+Edge cases and variations. A miss, or a hit behind the camera, falls through to the sky. Shading is flat Lambert with no shadows, the most visible simplification. `normalize` returns zero for a zero input, preventing division by zero but giving no shading; these directions are never zero. Add a second light and sum the terms. A shadow ray toward the light, one more `hitSphere` call, darkens blocked pixels. Reflection traces a reflected ray and mixes its color, the recursive step that makes it a tracer. Environment maps and distance-function surfaces extend the same loop. `std::vector` provides a `Vec3`.
 
 43.9 The Mandelbrot Set
 
@@ -757,8 +757,8 @@ The approach. Map pixel coordinates onto a rectangle of the complex plane, run t
 
 The implementation.
 
-    import(lib) std::vec { Vec };
-    import(lib) std::io::ios { println };
+    import std::vec { Vec };
+    import std::ios { println };
 
     // Color by escape count; points that never escape stay black.
     Color mandelbrotColor(i32 n, i32 maxIter) {

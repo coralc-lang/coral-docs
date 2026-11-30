@@ -10,41 +10,41 @@ Coral's library is a tree of capabilities. Under `std` sit `collections`, `text`
 
 `std` is the portable surface. `core` is what the language is built from: `str` (methods in `core::str`), `cchar`, `char_util`, and `core::limits`. Normal programs import from `std`; `platform` wraps the OS and is reached only close to the metal.
 
-Two import spellings. The platform aggregator `lib/std/x86_64/<platform>/lib.crl` re-exports only `option`, `result`, `vec`, `mman`, `allocator`, and `intrinsics`, so `std::vec`, `std::option`, and `std::result` resolve. `std::arr` does not; use `std::collections::arr` or the prelude. Older notes may show `std::arr`; do not depend on it.
+Two import spellings. The platform aggregator `lib/std/x86_64/<platform>/lib.crl` re-exports only `option`, `result`, `vec`, `mman`, `allocator`, and `intrinsics`, so `std::vec`, `std::option`, and `std::result` resolve. `std::arr` does not; use `std::arr` or the prelude. Older notes may show `std::arr`; do not depend on it.
 
 More plainly: the library is a tree, but a few leaves hang near the root so you need not climb. Writing:
 
-    import(lib) std::vec { Vec };
-    import(lib) std::option { Option };
-    import(lib) std::result { Result };
+    import std::vec { Vec };
+    import std::option { Option };
+    import std::result { Result };
 
-uses three shortcuts equivalent to `std::collections::vec`, `std::data::option`, and `std::data::result`. This chapter uses full paths where they clarify which branch a type comes from.
+uses three shortcuts equivalent to `std::vec`, `std::option`, and `std::result`. This chapter uses full paths where they clarify which branch a type comes from.
 
 16.0 The Whole Collections Surface at a Glance
 
-Every module below lives under `std::collections`; the import column is the exact resolving path. `Vec`, `Arr`, `Option`, and `Result` also come from the compiler prelude, which loads `core::str`, `std::io::ios`, `std::text::string`, `std::option`, `std::result`, `std::vec`, and `std::collections::arr` into every unit, so those names need no import. The other container names do.
+Every module below lives under `std::collections`; the import column is the exact resolving path. `Vec`, `Arr`, `Option`, and `Result` also come from the compiler prelude, which loads `core::str`, `std::ios`, `std::string`, `std::option`, `std::result`, `std::vec`, and `std::arr` into every unit, so those names need no import. The other container names do.
 
     module (import path)               type               backing structure          order         per-op cost
-    std::collections::vec              Vec<T>             growable array (ptr/len/cap) insertion     push,pop,at O(1); insert,remove O(n)
-    std::collections::arr              Arr<T, N>          inline fixed array          insertion     all O(1); no heap
-    std::collections::map               Map<K, V>          AVL tree                    key order     O(log n)
-    std::collections::hashmap           HashMap<K, V>      linear-probing hash table   none          O(1) average
-    std::collections::unordered_map     UnorderedMap<K, V> HashMap wrapper             none          O(1) average
-    std::collections::set               Set<T>             HashMap<T, bool>            none          O(1) average
-    std::collections::queue             Queue<T>           Deque wrapper (one end)     FIFO          O(1) amortised
-    std::collections::deque             Deque<T>           growable ring (masked)      both ends     O(1) amortised
-    std::collections::ringbuf           RingBuf<T>         fixed ring, overwrite-old   circular      O(1)
-    std::collections::priorityqueue     PriorityQueue<T>   binary heap over an array   min-first     O(log n)
-    std::collections::linkedlist        LinkedList<T>      doubly linked list          insertion     ends O(1); scan O(n)
-    std::collections::tree              Tree<T>            vector-of-children tree      traversal     append child O(1)
-    std::collections::trie              Trie               byte-keyed prefix tree      prefix        O(key length)
-    std::collections::bitset            Bitset             packed 64-bit words          bit index     test,set,toggle O(1)
-    std::collections::cache             Cache<K, V>        hash map + LRU list         recency       O(1) average
-    std::collections::iter              free functions over a `Vec<T>`
-    std::collections::sort              free functions over a `Vec<T>`
-    std::collections::range             IterRange          half-open index bounds      index         O(1)
+    std::vec              Vec<T>             growable array (ptr/len/cap) insertion     push,pop,at O(1); insert,remove O(n)
+    std::arr              Arr<T, N>          inline fixed array          insertion     all O(1); no heap
+    std::map               Map<K, V>          AVL tree                    key order     O(log n)
+    std::hashmap           HashMap<K, V>      linear-probing hash table   none          O(1) average
+    std::unordered_map     UnorderedMap<K, V> HashMap wrapper             none          O(1) average
+    std::set               Set<T>             HashMap<T, bool>            none          O(1) average
+    std::queue             Queue<T>           Deque wrapper (one end)     FIFO          O(1) amortised
+    std::deque             Deque<T>           growable ring (masked)      both ends     O(1) amortised
+    std::ringbuf           RingBuf<T>         fixed ring, overwrite-old   circular      O(1)
+    std::priorityqueue     PriorityQueue<T>   binary heap over an array   min-first     O(log n)
+    std::linkedlist        LinkedList<T>      doubly linked list          insertion     ends O(1); scan O(n)
+    std::tree              Tree<T>            vector-of-children tree      traversal     append child O(1)
+    std::trie              Trie               byte-keyed prefix tree      prefix        O(key length)
+    std::bitset            Bitset             packed 64-bit words          bit index     test,set,toggle O(1)
+    std::cache             Cache<K, V>        hash map + LRU list         recency       O(1) average
+    std::iter              free functions over a `Vec<T>`
+    std::sort              free functions over a `Vec<T>`
+    std::range             IterRange          half-open index bounds      index         O(1)
 
-Three facts hold. Every container is generic and monomorphised (`Vec<i32>` and `Vec<String>` share one source, as in Chapter7). No container takes an allocator: all use the process-wide allocator in `std::memory::mman` (`alloc<T>`, `dealloc<T>`, `realloc<T>`, routing to `defaultAllocator`), so arenas are separate (16.12). Struct fields have no visibility keyword, so `Vec.data`, `Vec.len`, `Vec.cap`, and `MapEntry`'s fields are interface.
+Three facts hold. Every container is generic and monomorphised (`Vec<i32>` and `Vec<String>` share one source, as in Chapter7). No container takes an allocator: all use the process-wide allocator in `std::mman` (`alloc<T>`, `dealloc<T>`, `realloc<T>`, routing to `defaultAllocator`), so arenas are separate (16.12). Struct fields have no visibility keyword, so `Vec.data`, `Vec.len`, `Vec.cap`, and `MapEntry`'s fields are interface.
 
 16.1 Vec<T>: The Dynamic Array
 
@@ -52,7 +52,7 @@ Vec<T> is the library's workhorse, and much else is built on or modelled after i
 
 You are reading records whose count you do not know. A fixed array cannot hold them; a linked list would hop across the heap and thrash the cache. You want an array that grows itself. That is a Vec.
 
-Its declaration, quoted from `std::collections::vec`:
+Its declaration, quoted from `std::vec`:
 
     pub struct Vec<T> {
         T*    data;
@@ -66,7 +66,7 @@ A Vec is a stretchy shelf with `cap` slots and `len` books. Adding to a full she
 
 Create one with `new`, which allocates nothing, or `withCap`, which allocates room up front:
 
-    import(lib) std::vec { Vec };
+    import std::vec { Vec };
 
     Vec<i32> a = Vec<i32>::new();
     Vec<i32> b = Vec<i32>::withCap(1024);
@@ -114,7 +114,7 @@ Ordered-sequence methods:
     v.sortBy(less);                            // in-place quicksort
     i64 where = v.binarySearchBy(key, cmp);    // index, or -1
 
-`sortBy` takes a `bool(T, T)` "a before b" predicate; `binarySearchBy` takes an `i32(T, T)` comparator returning negative, zero, or positive. The generic sort in `std::collections::sort` and the typed `sortI32`, `sortF64`, and `sortusize` share the idea; see 16.11.
+`sortBy` takes a `bool(T, T)` "a before b" predicate; `binarySearchBy` takes an `i32(T, T)` comparator returning negative, zero, or positive. The generic sort in `std::sort` and the typed `sortI32`, `sortF64`, and `sortusize` share the idea; see 16.11.
 
 Capacity management:
 
@@ -123,7 +123,7 @@ Capacity management:
     v.shrinkToFit();           // shrink the allocation to len
     v.dispose();               // free the backing array now
 
-Call `shrinkToFit` when a Vec has finished growing and may live long; it releases the slack doubling left behind. `dispose` frees the array immediately, and `drop` (via `@drop`) calls it when the value leaves scope. You rarely call `dispose` by hand; that is Chapter11's RAII specialised to the container.
+Call `shrinkToFit` when a Vec has finished growing and may live long; it releases the slack doubling left behind. `dispose` frees the array immediately, and `drop` (via `drop`) calls it when the value leaves scope. You rarely call `dispose` by hand; that is Chapter11's RAII specialised to the container.
 
 The two reserve methods are the same function in the shipped source: both return if capacity suffices, otherwise `realloc` once to the requested size. Doubling belongs to `push` alone (`reserve(cap * 2)` when full, `reserve(4)` on the first push). The names differ by intent, not implementation.
 
@@ -151,8 +151,8 @@ Range-for is the idiomatic read: each element once, in order, with the index hid
 
 A complete program that builds a Vec and sums it:
 
-    import(lib) std::io::ios { println };
-    import(lib) std::vec { Vec };
+    import std::ios { println };
+    import std::vec { Vec };
 
     void main() {
         Vec<i32> scores = Vec<i32>::new();
@@ -171,7 +171,7 @@ Almost every real program keeps an unknown-length list: file lines, players, que
 
 `Arr<T, N>` is Vec's fixed-size sibling: the length is part of the type, known at compile time, and storage is inline rather than behind a pointer.
 
-    import(lib) std::collections::arr { Arr };   // note: "std::arr" does not resolve; the prelude also provides Arr
+    import std::arr { Arr };   // note: "std::arr" does not resolve; the prelude also provides Arr
     Arr<i32, 4> location = Arr<i32, 4> { 1, 2, 3, 4 };
 
 The declaration, the smallest container in the library:
@@ -210,7 +210,7 @@ The declaration explains the API:
 
 The map cannot compare arbitrary keys, so it is handed an `i32(K, K)` comparator at construction, returning negative, zero, or positive as `qsort` and `strcmp` do:
 
-    import(lib) std::collections::map { Map };
+    import std::map { Map };
 
     i32 cmpStr(str a, str b) { return a.compare(b); }
 
@@ -268,7 +268,7 @@ When you do not need order but want speed, use a hash table. `HashMap<K, V>` is 
 
 Hashing needs two functions a generic container cannot invent: a hash and an equality test. You supply both, deciding what "the same key" means:
 
-    import(lib) std::collections::hashmap { HashMap };
+    import std::hashmap { HashMap };
 
     usize hashStr(str k) {
         usize h = 5381;
@@ -294,9 +294,9 @@ A coat check computes a hook from your ticket; two guests can collide, so the ru
 
 `eachEntry`'s pointer is the hook for keys or values that own memory. `remove` discards the entry; `removeEntry` returns it by value (`Option<HashMapEntry<K, V>>`) so the caller can dispose of owned data first. Backward-shift deletion keeps probing chains intact, so insertion need not distinguish "empty" from "deleted."
 
-`UnorderedMap<K, V>` states in the type that iteration order is not promised. It forwards every HashMap operation, so nobody can depend on an unguaranteed order. It adds `isEmpty` (`inner.count() == 0`) and its own `@drop`. Methods: `new`, `dispose`, `count`, `isEmpty`, `insert`, `get`, `getPtr`, `contains`, `remove`, `clear`, `keys`, `values`, `each`. `eachEntry` and `removeEntry` exist only on `HashMap`.
+`UnorderedMap<K, V>` states in the type that iteration order is not promised. It forwards every HashMap operation, so nobody can depend on an unguaranteed order. It adds `isEmpty` (`inner.count() == 0`) and its own `drop`. Methods: `new`, `dispose`, `count`, `isEmpty`, `insert`, `get`, `getPtr`, `contains`, `remove`, `clear`, `keys`, `values`, `each`. `eachEntry` and `removeEntry` exist only on `HashMap`.
 
-    import(lib) std::collections::unordered_map { UnorderedMap };
+    import std::unordered_map { UnorderedMap };
     UnorderedMap<str, i32> cache = UnorderedMap<str, i32>::new(hashStr, eqStr);
 
 The three-map split reflects a principle: when behaviours differ, they are two types with two names, not one type with a flag. A flag would let a caller depend on an order HashMap never promised; two types make the promise explicit in every signature.
@@ -311,7 +311,7 @@ A set is a map without values: it answers "is this present?" and enforces unique
         bool(T, T) eqFn;
     }
 
-    import(lib) std::collections::set { Set };
+    import std::set { Set };
 
     Set<str> seen = Set<str>::new(hashStr, eqStr);
     seen.insert("apple");
@@ -357,7 +357,7 @@ Order matters as much as membership. `Queue<T>` is first-in-first-out, a thin wr
         deque::Deque<T> inner;
     }
 
-    import(lib) std::collections::queue { Queue };
+    import std::queue { Queue };
 
     Queue<i32> q = Queue<i32>::new();
     q.enqueue(1);
@@ -376,7 +376,7 @@ Do not use a `Vec` as a queue by calling `removeAt(0)`: each removal slides ever
 
 `Deque<T>` is a growable ring supporting both ends, the structure for a work list that grows at both ends and for a sliding window:
 
-    import(lib) std::collections::deque { Deque };
+    import std::deque { Deque };
 
     Deque<i32> d = Deque<i32>::new();
     d.pushBack(2);
@@ -388,7 +388,7 @@ Do not use a `Vec` as a queue by calling `removeAt(0)`: each removal slides ever
 
 `RingBuf<T>` is a fixed-capacity ring with wrapping head and tail indices. It never allocates after construction, and when full, pushing overwrites the oldest element, ideal for a logging buffer or recent-history window:
 
-    import(lib) std::collections::ringbuf { RingBuf };
+    import std::ringbuf { RingBuf };
 
     RingBuf<f64> samples = RingBuf<f64>::new(1024);
     samples.push(sample);          // overwrites the oldest once full
@@ -398,7 +398,7 @@ Do not use a `Vec` as a queue by calling `removeAt(0)`: each removal slides ever
     f64 oldest = samples.front();
     f64 newest = samples.back();
 
-The method sets are small. `Queue<T>`: `new`, `dispose`, `count`, `isEmpty`, `enqueue`, `dequeue`, `peek`, `clear`, plus `@drop`. `Deque<T>`: `new`, `dispose`, `count`, `isEmpty`, `capacity`, `pushFront`, `pushBack`, `popFront`, `popBack`, `front`, `back`, `at`, `set`, `clear`, plus `@drop`. `RingBuf<T>`: `new`, `dispose`, `count`, `isEmpty`, `isFull`, `capacity`, `push`, `pop`, `front`, `back`, `at`, `clear`, plus `@drop`.
+The method sets are small. `Queue<T>`: `new`, `dispose`, `count`, `isEmpty`, `enqueue`, `dequeue`, `peek`, `clear`, plus `drop`. `Deque<T>`: `new`, `dispose`, `count`, `isEmpty`, `capacity`, `pushFront`, `pushBack`, `popFront`, `popBack`, `front`, `back`, `at`, `set`, `clear`, plus `drop`. `RingBuf<T>`: `new`, `dispose`, `count`, `isEmpty`, `isFull`, `capacity`, `push`, `pop`, `front`, `back`, `at`, `clear`, plus `drop`.
 
 `Deque` reserves one slot to distinguish full from empty: `Deque::new()` allocates 8 but `capacity()` reports 7, and `_grow` runs when `count() >= cap - 1`. `Deque` mask-indexes a power-of-two array; `RingBuf` uses `% cap`, so `new(1024)` and `new(1000)` are legal, and `new(0)` asserts. `clear` resets head/tail but abandons element slots, which matters for owning types (16.12). `popFront`, `popBack`, `dequeue`, `pop`, `front`, `back`, `at`, and `set` carry `@assert` guards.
 
@@ -415,7 +415,7 @@ A priority queue always hands you the smallest element, or the largest with a re
         bool(T, T) less;
     }
 
-    import(lib) std::collections::priorityqueue { PriorityQueue };
+    import std::priorityqueue { PriorityQueue };
 
     bool lessI32(i32 a, i32 b) { return a < b; }
 
@@ -428,13 +428,13 @@ A priority queue always hands you the smallest element, or the largest with a re
 
 The comparator is `bool(T, T) less`, "is a strictly before b?", the same shape Vec's `sortBy` uses. For a max-heap, pass `bool greaterI32(i32 a, i32 b) { return a > b; }`. Priority queues drive Dijkstra's algorithm, event simulation, and scheduling; we use one for ranking below.
 
-A flat binary heap: children of `i` are `2*i + 1` and `2*i + 2`, the parent `(i - 1) / 2`. `push` appends and sifts up; `pop` moves the last element to the root and sifts down. The array starts at 16 and doubles in `_grow`. Methods: `new`, `dispose`, `count`, `isEmpty`, `push`, `pop`, `peek`, `clear`, plus `@drop`. `peek` and `pop` assert on emptiness. No `decreaseKey` or arbitrary `remove`: decrease-key uses lazy deletion (push a duplicate, discard stale pops). `clear` resets `len` and keeps the array.
+A flat binary heap: children of `i` are `2*i + 1` and `2*i + 2`, the parent `(i - 1) / 2`. `push` appends and sifts up; `pop` moves the last element to the root and sifts down. The array starts at 16 and doubles in `_grow`. Methods: `new`, `dispose`, `count`, `isEmpty`, `push`, `pop`, `peek`, `clear`, plus `drop`. `peek` and `pop` assert on emptiness. No `decreaseKey` or arbitrary `remove`: decrease-key uses lazy deletion (push a duplicate, discard stale pops). `clear` resets `len` and keeps the array.
 
 16.8 LinkedList<T>
 
 A linked list is a chain of nodes. Use it sparingly: arrays usually win on cache locality, but a list wins for O(1) insertion/removal given a cursor and expresses intrusive pointer-linked structures.
 
-    import(lib) std::collections::linkedlist { LinkedList };
+    import std::linkedlist { LinkedList };
 
     LinkedList<i32> l = LinkedList<i32>::new();
     l.pushBack(1);
@@ -455,7 +455,7 @@ The node type is part of the interface, because `insertAfter` and `remove` take 
         ListNode<T>* next;
     }
 
-The method set: `new`, `dispose`, `count`, `isEmpty`, `pushFront`, `pushBack`, `popFront`, `popBack`, `front`, `back`, `insertAfter`, `remove`, `each`, plus `@drop`. `insertAfter(null, val)` appends at the front, and `remove(null)` does nothing. Every push allocates one node, so memory tracks `len` exactly, and there is no `at`: random access means walking `each` and counting. End operations assert on emptiness.
+The method set: `new`, `dispose`, `count`, `isEmpty`, `pushFront`, `pushBack`, `popFront`, `popBack`, `front`, `back`, `insertAfter`, `remove`, `each`, plus `drop`. `insertAfter(null, val)` appends at the front, and `remove(null)` does nothing. Every push allocates one node, so memory tracks `len` exactly, and there is no `at`: random access means walking `each` and counting. End operations assert on emptiness.
 
 The library provides it because some interfaces and designs genuinely want it; it is not the default list. The default is Vec.
 
@@ -474,7 +474,7 @@ Two specialised structures round out the collection family.
         TreeNode<T>* root;
     }
 
-    import(lib) std::collections::tree { Tree };
+    import std::tree { Tree };
 
     Tree<str> root = Tree<str>::new();
     TreeNode<str>* r = root.setRoot("root");
@@ -489,11 +489,11 @@ Two specialised structures round out the collection family.
     usize total = root.size();
     Vec<str> flat = root.toVec();
 
-Because a Tree is not a Vec, iteration uses `preOrder` and `postOrder`, taking a `void(T)` function. Methods: `new`, `dispose`, `isEmpty`, `setRoot`, `addChild`, `childCount`, `childAt`, `removeChild`, `preOrder`, `postOrder`, `depth`, `size`, `toVec`, plus `@drop`. `setRoot` on an existing tree disposes the old tree; `addChild(null, val)` returns `null`; `removeChild(parent, i)` disposes the child's subtree; `childAt` returns an `Option`. `depth(node)` is subtree height (leaf 1, null 0), `size()` counts every node, and `toVec` is pre-order. `Tree` never drops `T`: dispose frees nodes and child arrays; the caller frees values.
+Because a Tree is not a Vec, iteration uses `preOrder` and `postOrder`, taking a `void(T)` function. Methods: `new`, `dispose`, `isEmpty`, `setRoot`, `addChild`, `childCount`, `childAt`, `removeChild`, `preOrder`, `postOrder`, `depth`, `size`, `toVec`, plus `drop`. `setRoot` on an existing tree disposes the old tree; `addChild(null, val)` returns `null`; `removeChild(parent, i)` disposes the child's subtree; `childAt` returns an `Option`. `depth(node)` is subtree height (leaf 1, null 0), `size()` counts every node, and `toVec` is pre-order. `Tree` never drops `T`: dispose frees nodes and child arrays; the caller frees values.
 
 `Trie` is a prefix tree keyed on string bytes, ideal for autocomplete, dictionaries, and routing, where the query is "all keys with this prefix":
 
-    import(lib) std::collections::trie { Trie };
+    import std::trie { Trie };
 
     Trie dict = Trie::new();
     dict.insert("car");
@@ -505,7 +505,7 @@ Because a Tree is not a Vec, iteration uses `preOrder` and `postOrder`, taking a
     bool removed = dict.remove("cart");
     dict.each(printWord);
 
-A trie stores keys, not payloads, so `insert` takes only the key; use a companion Map for values. Methods: `new`, `dispose`, `size`, `isEmpty`, `insert`, `contains`, `startsWith`, `remove`, `each`, plus `@drop`. Each `TrieNode` holds `TrieNode* children[256]` and `bool isEnd`; keys are walked byte by byte, so a multi-byte UTF-8 character is several edges. `contains` requires the walk to end on an `isEnd` node, unlike `startsWith`. `remove` clears the end marker and prunes empty branches. `size()` is the key count.
+A trie stores keys, not payloads, so `insert` takes only the key; use a companion Map for values. Methods: `new`, `dispose`, `size`, `isEmpty`, `insert`, `contains`, `startsWith`, `remove`, `each`, plus `drop`. Each `TrieNode` holds `TrieNode* children[256]` and `bool isEnd`; keys are walked byte by byte, so a multi-byte UTF-8 character is several edges. `contains` requires the walk to end on an `isEnd` node, unlike `startsWith`. `remove` clears the end marker and prunes empty branches. `size()` is the key count.
 
 One subtlety: `each` uses a scratch byte buffer sized to the deepest key and builds callback arguments with `str::fromParts(buf, depth)`. Each string views that buffer, so it is valid only during the callback; copy it (for example with `String::from`) to keep it. Children are visited 0..255, so `each` yields ascending byte order, lexicographic for ASCII.
 
@@ -513,7 +513,7 @@ One subtlety: `each` uses a scratch byte buffer sized to the deepest key and bui
 
 `Bitset` is a fixed-width set of bits packed into 64-bit words, right for a dense set of small non-negative integers, visited graph nodes, or feature flags, where a `Set<usize>` would spend 64 bits per bit.
 
-    import(lib) std::collections::bitset { Bitset };
+    import std::bitset { Bitset };
 
     Bitset visited = Bitset::new(256);
     visited.set(42);
@@ -535,11 +535,11 @@ Bitsets also do in-place bitwise algebra, which is how they earn their keep on s
     visited.setAll();
     visited.clearAll();
 
-Methods: `new`, `dispose`, `count`, `wordCount`, `set`, `clear`, `toggle`, `test`, `setAll`, `clearAll`, `countOnes`, `countZeros`, `hasAny`, `none`, `all`, `and`, `or`, `xor`, `not`, plus `@drop`. `count()` returns `numBits`, the construction width, not `countOnes()`. `wordCount()` is `ceil(numBits / 64)`. `set`, `clear`, `toggle`, and `test` assert `bit < numBits`. `and`, `or`, `xor`, and `not` mutate in place; the first three assert equal widths. Unused high bits are masked, so `all()` requires every `numBits` bit. There is no `get` alias, and a Bitset cannot grow.
+Methods: `new`, `dispose`, `count`, `wordCount`, `set`, `clear`, `toggle`, `test`, `setAll`, `clearAll`, `countOnes`, `countZeros`, `hasAny`, `none`, `all`, `and`, `or`, `xor`, `not`, plus `drop`. `count()` returns `numBits`, the construction width, not `countOnes()`. `wordCount()` is `ceil(numBits / 64)`. `set`, `clear`, `toggle`, and `test` assert `bit < numBits`. `and`, `or`, `xor`, and `not` mutate in place; the first three assert equal widths. Unused high bits are masked, so `all()` requires every `numBits` bit. There is no `get` alias, and a Bitset cannot grow.
 
 `Cache<K, V>` is a bounded, eviction-aware map for when a map must not grow without limit. The policy is true LRU: a hit moves the entry to the most-recently-used end; a full cache drops the coldest. It takes a maximum, hash, and equality:
 
-    import(lib) std::collections::cache { Cache };
+    import std::cache { Cache };
 
     Cache<str, Page> pages = Cache<str, Page>::new(128, hashStr, eqStr);
 
@@ -551,7 +551,7 @@ Methods: `new`, `dispose`, `count`, `wordCount`, `set`, `clear`, `toggle`, `test
     pages.each(visitPage);
     pages.resize(256);
 
-The structure is a `HashMap<K, CacheEntry<K, V>*>` plus a doubly-linked recency list (`head` most recent, `tail` least recent). Methods: `new`, `dispose`, `count`, `maxSizeValue`, `insert`, `get`, `getPtr`, `contains`, `remove`, `clear`, `each`, `resize`, plus `@drop`. There is no `isEmpty`; use `count() == 0`. `new` clamps a non-positive maximum to 64 and `resize` to at least 1. `insert` adds at the head and evicts from the tail while `count() > maxSize`. `get` and `getPtr` move a hit to the head; `contains` does not. `each` walks most recent first. `dispose` and `_evict` free entries, not keys or values.
+The structure is a `HashMap<K, CacheEntry<K, V>*>` plus a doubly-linked recency list (`head` most recent, `tail` least recent). Methods: `new`, `dispose`, `count`, `maxSizeValue`, `insert`, `get`, `getPtr`, `contains`, `remove`, `clear`, `each`, `resize`, plus `drop`. There is no `isEmpty`; use `count() == 0`. `new` clamps a non-positive maximum to 64 and `resize` to at least 1. `insert` adds at the head and evicts from the tail while `count() > maxSize`. `get` and `getPtr` move a hit to the head; `contains` does not. `each` walks most recent first. `dispose` and `_evict` free entries, not keys or values.
 
 We use the standard-library LRU cache in the second worked example.
 
@@ -559,9 +559,9 @@ We use the standard-library LRU cache in the second worked example.
 
 Three utilities cut across every container, the first being the `@iter` protocol that drives the ranged for of Chapter 4.
 
-Iteration is index based. A container opts in by providing `count()`, `at(usize i)`, and, for bounded loops, `IterRange range(usize start, usize end)` in an `@iter` extend block. The ranged for asks `count()` once, then `at(i)` per index. The types that opt in are `Vec`, `Arr`, `Deque`, `RingBuf`, `Queue`, `LinkedList`, `PriorityQueue`, and `Bitset`; the associative containers (`Map`, `HashMap`, `Set`, `Tree`, `Trie`, `Cache`, `UnorderedMap`) do not, having no single canonical indexed order, and are walked with `each()`. `IterRange`, with fields `start` and `end`, lives in `std::collections::range`:
+Iteration is index based. A container opts in by providing `count()`, `at(usize i)`, and, for bounded loops, `IterRange range(usize start, usize end)` in an `@iter` extend block. The ranged for asks `count()` once, then `at(i)` per index. The types that opt in are `Vec`, `Arr`, `Deque`, `RingBuf`, `Queue`, `LinkedList`, `PriorityQueue`, and `Bitset`; the associative containers (`Map`, `HashMap`, `Set`, `Tree`, `Trie`, `Cache`, `UnorderedMap`) do not, having no single canonical indexed order, and are walked with `each()`. `IterRange`, with fields `start` and `end`, lives in `std::range`:
 
-    import(lib) std::collections::range { IterRange };
+    import std::range { IterRange };
 
     for (var x : v)             { ... }   // whole vector
     for (var x : v(1, 3))       { ... }   // indexes 1 and 2, half-open
@@ -569,9 +569,9 @@ Iteration is index based. A container opts in by providing `count()`, `at(usize 
 
 The bounded form clamps its bounds to `count()` and treats `end < start` as an empty loop, so a runtime range never indexes out of bounds. The loop variable is a copy; use an index loop with `atPtr()` to write through it.
 
-`std::collections::sort` implements ordering on Vecs, with typed entry points and a generic one:
+`std::sort` implements ordering on Vecs, with typed entry points and a generic one:
 
-    import(lib) std::collections::sort {
+    import std::sort {
         sortI32, sortF64, sortusize,
         sortBy, isSortedI32, binarySearchI32,
         binarySearchBy, reverse
@@ -589,9 +589,9 @@ For other element types, `sortBy` takes a "less than" predicate and `binarySearc
     sortBy(&v, lessSomeType);
     isize where = binarySearchBy(&v, key, cmpSomeType);
 
-`std::collections::iter` provides adaptors that make bulk operations read as transformations rather than loops. Each takes a Vec pointer and a function, returning a new Vec or a folded value:
+`std::iter` provides adaptors that make bulk operations read as transformations rather than loops. Each takes a Vec pointer and a function, returning a new Vec or a folded value:
 
-    import(lib) std::collections::iter {
+    import std::iter {
         map, filter, reduce, forEach, find, findIndex,
         hasAny, all, take, skip, slice, zip,
         countIf, minBy, maxBy, unique, flatten,
@@ -621,7 +621,7 @@ Allocators: `map`, `filter`, `take`, `skip`, `slice`, `zip`, `unique`, `flatten`
 
 Two questions hide under "ownership." First, who frees the container's own storage. Second, who frees what the elements point at. Getting the first right and the second wrong is the most common leak with these types.
 
-Every allocating container uses the process-wide allocator in `std::memory::mman`: `alloc<T>`, `dealloc<T>`, `realloc<T>`, forwarding to `defaultAllocator`. There is no allocator parameter, per-container policy, or arena field. `dispose()` frees exactly the container's backing storage and nothing else:
+Every allocating container uses the process-wide allocator in `std::mman`: `alloc<T>`, `dealloc<T>`, `realloc<T>`, forwarding to `defaultAllocator`. There is no allocator parameter, per-container policy, or arena field. `dispose()` frees exactly the container's backing storage and nothing else:
 
     - Vec<T> deallocates its element array (never touching the elements).
     - Arr<T, N> owns inline storage; it has no dispose and nothing to free.
@@ -635,9 +635,9 @@ Every allocating container uses the process-wide allocator in `std::memory::mman
     - Trie frees each TrieNode; Bitset deallocates its word array.
     - Cache frees each CacheEntry and disposes its inner HashMap.
 
-None of those disposals calls an element destructor. `Vec<String>::dispose` frees the `String` headers but not their character buffers; `Map<str, String>::dispose` leaks every value; `Cache<str, Page>::dispose` leaks every `Page`. There is no cascade because the element type is arbitrary. Every collection file opens with `#[[no_drop_all]]`, turning off drop-trait auto-RAII (Chapters6, 10, and 11), and the `@drop` conformances only call `dispose`.
+None of those disposals calls an element destructor. `Vec<String>::dispose` frees the `String` headers but not their character buffers; `Map<str, String>::dispose` leaks every value; `Cache<str, Page>::dispose` leaks every `Page`. There is no cascade because the element type is arbitrary. Every collection file opens with `#[[no_drop_all]]`, turning off drop-trait auto-RAII (Chapters6, 10, and 11), and the `drop` conformances only call `dispose`.
 
-For a container of owning values, clean up before disposing, as `std::parser::ini` does: `IniSection` holds a `HashMap<String, String>`, and its dispose frees every key and value before the table.
+For a container of owning values, clean up before disposing, as `std::ini` does: `IniSection` holds a `HashMap<String, String>`, and its dispose frees every key and value before the table.
 
     void freeEntry(HashMapEntry<String, String>* e) {
         e->key.free();
@@ -650,19 +650,19 @@ For a container of owning values, clean up before disposing, as `std::parser::in
 
 `eachEntry` hands you a pointer to the live entry so you can free what it owns while reachable. `HashMap::removeEntry` returns an entry by value for the same reason. On a `Vec<String>`, use `for (usize i = 0; i < v.count(); i += 1) v.atPtr(i)->free();` before `v.dispose()`.
 
-A `Vec<T*>` owns the pointer array, not the pointees; disposing it frees no `T`. `std::memory` offers `SmartPtr<T>` (`init`, `dispose`, `get`, `data`, `constData`, `set`, `isValid`, `take`) and reference-counted `SharedPtr<T>` (`init`, `dispose`, `get`, `data`, `constData`, `refCount`, `isValid`), both `@drop`. The container will not drop elements, so walk it and dispose each smart pointer, or scope the elements. `SharedPtr<T>` has no `retain`/`clone`; copying raises its count, and the last copy frees the object.
+A `Vec<T*>` owns the pointer array, not the pointees; disposing it frees no `T`. `std::memory` offers `SmartPtr<T>` (`init`, `dispose`, `get`, `data`, `constData`, `set`, `isValid`, `take`) and reference-counted `SharedPtr<T>` (`init`, `dispose`, `get`, `data`, `constData`, `refCount`, `isValid`), both `drop`. The container will not drop elements, so walk it and dispose each smart pointer, or scope the elements. `SharedPtr<T>` has no `retain`/`clone`; copying raises its count, and the last copy frees the object.
 
 Allocation strategy is a separate facility. For an arena reset at once, a pool of same-sized nodes, or a fixed buffer, `std::memory` provides `Allocator` (a context pointer plus `alloc`, `free`, `realloc` pointers) and concrete allocators that fill it in:
 
-    import(lib) std::memory::mman {
+    import std::mman {
         AllocError, alloc, dealloc, realloc,
         FixedBufferAllocator, StackFallbackAllocator, ArenaAllocator,
         PoolAllocator, ScopeAlloc, LoggingAllocator,
         libcAllocator, miAllocator, cAllocator, pageAllocator, defaultAllocator,
         initDefaultAllocator, ensureDefaultAllocator, deinitDefaultAllocator
     };
-    import(lib) std::memory::allocators::allocator { Allocator };  // ctx + alloc/free/realloc fn ptrs
-    import(lib) std::memory::pool { Pool };
+    import std::allocators::allocator { Allocator };  // ctx + alloc/free/realloc fn ptrs
+    import std::pool { Pool };
 
 `Pool<T>` is a fixed-size pool for one `T`. `initDefaultAllocator()` and `deinitDefaultAllocator()` set up and tear down the global allocator; `ensureDefaultAllocator()` is idempotent. Containers use that global allocator, so another strategy means using these types directly; supplying an allocator to a Vec is impossible. See Chapter11 and Appendix A for `AllocError`.
 
@@ -670,11 +670,11 @@ Allocation strategy is a separate facility. For an arena reset at once, a pool o
 
 Count each word and print the ten most frequent. A hashed map counts, its key list fans out, and a priority queue ranks. The word read from a line is a borrowed `str` that dies with the next line, so the map must own and free its keys (16.12).
 
-    import(lib) std::io::ios { println, readLine };
-    import(lib) std::text::strutil { splitVec, trim };
-    import(lib) std::collections::hashmap { HashMap, HashMapEntry };
-    import(lib) std::collections::priorityqueue { PriorityQueue };
-    import(lib) std::text::string { String };
+    import std::ios { println, readLine };
+    import std::strutil { splitVec, trim };
+    import std::hashmap { HashMap, HashMapEntry };
+    import std::priorityqueue { PriorityQueue };
+    import std::string { String };
 
     // The keys are owned Strings, so hash and compare their bytes (FNV-1a).
     usize hashString(String s) {
@@ -746,8 +746,8 @@ The HashMap accumulates counts and owns each key because each borrowed word was 
 
 The second example uses the Cache container for its intended task, then shows what building it by hand would cost.
 
-    import(lib) std::collections::cache { Cache };
-    import(lib) std::text::string { String };
+    import std::cache { Cache };
+    import std::string { String };
 
     usize hashStr(str k) { ... }        // as above
     bool eqStr(str a, str b) { return a.equals(b); }
@@ -796,7 +796,7 @@ Two caveats from 16.12. The keys are `str` views stored as-is; if `url` points i
 
 12. Meta. The library has Map, HashMap, and UnorderedMap, plus Queue, Deque, and RingBuf. Argue for and against this proliferation. Where is the line between a useful distinction and a one-time choice?
 
-13. Ownership. A `HashMap<String, String>` goes out of scope and `dispose` runs. What is freed, what leaks, and what `eachEntry` pass fixes it? Why cannot `dispose` do it? (Compare `std::parser::ini`.)
+13. Ownership. A `HashMap<String, String>` goes out of scope and `dispose` runs. What is freed, what leaks, and what `eachEntry` pass fixes it? Why cannot `dispose` do it? (Compare `std::ini`.)
 
 14. Allocation. A parser allocates thousands of small nodes and frees them at once. Arena or pool, and why? Why not pass that allocator to `Vec::new`, what instead, and where does `#[[no_drop_all]]` fit?
 

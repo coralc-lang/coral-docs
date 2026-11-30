@@ -26,7 +26,7 @@ An OS thread is a sequence of instructions the kernel schedules onto a core, wit
 
 The thread module has a deliberately small interface:
 
-    import(lib) std::concurrent::thread {
+    import std::thread {
         threadCreate, threadJoin, threadExit, threadCurrent, Thread, ThreadError
     };
 
@@ -38,7 +38,7 @@ A thread runs a function taking one `rawptr` and returning one `rawptr`, the C s
 
 The smallest useful threaded program passes a number to a worker, doubles it, and joins:
 
-    import(lib) std::concurrent::thread { threadCreate, threadJoin, Thread, ThreadError };
+    import std::thread { threadCreate, threadJoin, Thread, ThreadError };
 
     rawptr worker(rawptr arg) {
         i32* n = (i32*)arg;
@@ -91,7 +91,7 @@ Two threads each adding one to a shared counter a hundred thousand times should 
 
 An atomic fixes this for one word. The thread module provides `AtomicU64` and `AtomicU32`:
 
-    import(lib) std::concurrent::thread { AtomicU64, AtomicU32 };
+    import std::thread { AtomicU64, AtomicU32 };
 
     AtomicU64 counter;
 
@@ -164,7 +164,7 @@ An atomic guards one word. For larger shared state, use a mutex: lock before tou
 
 Picture a room with one key. To enter, take the key; everyone else waits until you return it. Forgetting to unlock, or returning early from inside the locked region, leaves the key taken forever and every other thread waiting.
 
-    import(lib) std::concurrent::mutex { Mutex };
+    import std::mutex { Mutex };
 
     Mutex m;
     u64 counter;
@@ -206,7 +206,7 @@ If Alice transfers X to Y while Bob transfers Y to X, Alice holds X and waits fo
 
 An `RwLock` allows any number of readers or one writer, never both:
 
-    import(lib) std::concurrent::rwlock { RwLock };
+    import std::rwlock { RwLock };
 
     RwLock rw;
     Config config;
@@ -227,7 +227,7 @@ An `RwLock` allows any number of readers or one writer, never both:
 
 A semaphore is a gate that lets a fixed number through. It holds a count; `wait` decrements and blocks at zero, and `post` increments and wakes a waiter.
 
-    import(lib) std::concurrent::semaphore { Semaphore };
+    import std::semaphore { Semaphore };
 
     Semaphore connections;
     connections.init(4);            // at most four at once
@@ -245,8 +245,8 @@ The semaphore guarantees at most four open connections. Change the initial value
 
 A thread waiting for work could spin, burning a core, or sleep and check, which is slow or wasteful. A condition variable is a nap with an alarm: block until the predicate might be true.
 
-    import(lib) std::concurrent::thread { ConditionVar };
-    import(lib) std::concurrent::mutex { Mutex };
+    import std::thread { ConditionVar };
+    import std::mutex { Mutex };
 
     Mutex mutex;
     ConditionVar cond;
@@ -273,9 +273,9 @@ That is the whole rule. The next section applies it.
 
 The producer-consumer queue is the hello world of condition variables and the engine behind the thread pool, channel, and actor mailbox. Build it once from a ring buffer, a mutex, and two condition variables (item ready, room free).
 
-    import(lib) std::concurrent::mutex { Mutex };
-    import(lib) std::concurrent::thread { ConditionVar };
-    import(lib) std::mman { alloc, dealloc };
+    import std::mutex { Mutex };
+    import std::thread { ConditionVar };
+    import std::mman { alloc, dealloc };
 
     pub struct BoundedQueue {
         Mutex mutex;
@@ -385,7 +385,7 @@ Never write `if (empty) wait()`: it checks once and can proceed after a spurious
 
 Spawning a thread per task does not scale: thread creation, stack reservation, and scheduling are expensive. A thread pool keeps a fixed set of workers and feeds them tasks from a queue.
 
-    import(lib) std::concurrent::threadpool { ThreadPool };
+    import std::threadpool { ThreadPool };
 
     ThreadPool pool;
     pool.init(8);                 // eight workers
@@ -393,7 +393,7 @@ Spawning a thread per task does not scale: thread creation, stack reservation, a
     // ...
     pool.deinit();                // drain, then shut the workers down
 
-`init(numThreads)` creates workers and reports success. `enqueue(func, arg)` adds a task and reports acceptance. `deinit` drains remaining tasks and shuts the workers down. The pool implements `@drop`, but explicit `deinit` is needed when shutdown must drain.
+`init(numThreads)` creates workers and reports success. `enqueue(func, arg)` adds a task and reports acceptance. `deinit` drains remaining tasks and shuts the workers down. The pool implements `drop`, but explicit `deinit` is needed when shutdown must drain.
 
 The pool is the bounded queue in production form: tasks are items, workers are consumers, and a stop flag handles shutdown. The worker loop generalizes the consumer loop:
 
@@ -427,8 +427,8 @@ Threads are often wrong for I/O-bound work: a blocked socket holds a stack and s
 
 Coral's async is built on fibers, lightweight stacks switched without the OS scheduler. There is no `async` keyword yet, so the runtime is driven by hand. The scheduler is a stack of contexts, a task is a function on one, and the driver is whoever calls `run`.
 
-    import(lib) std::concurrent::async;
-    import(lib) std::concurrent::threadpool { ThreadPool };
+    import std::async;
+    import std::threadpool { ThreadPool };
 
     void fetchAndStore(rawptr arg) {
         // ... do work, and await at the points that would block
@@ -452,7 +452,7 @@ Coral's async is built on fibers, lightweight stacks switched without the OS sch
 
 `sleep(ms)` returns an awaitable future that does not block the thread. `AsyncChannel` passes raw values between fibers: one task sends, another receives, and the queue handles synchronization.
 
-    import(lib) std::concurrent::async;
+    import std::async;
 
     async::AsyncChannel ch;
     ch.init(8);                  // buffered; 0 makes it a rendezvous
@@ -461,7 +461,7 @@ Coral's async is built on fibers, lightweight stacks switched without the OS sch
         // ...
     async::Future* got = ch.recv(); // resolve now, or when a later send delivers
 
-A channel implements `@drop` and is cleaned up at scope exit. `send` does not block: it hands the value to a parked receiver, buffers it if there is room, or returns false. A receiver gets an already-resolved future or one that resolves on a later send; awaiting it parks the fiber.
+A channel implements `drop` and is cleaned up at scope exit. `send` does not block: it hands the value to a parked receiver, buffers it if there is room, or returns false. A receiver gets an already-resolved future or one that resolves on a later send; awaiting it parks the fiber.
 
 Threads are simpler to reason about: code runs straight through, and a blocking call blocks only that thread. Async lets one thread serve thousands of I/O operations on less memory, but requires awaiting at the right points, avoiding blocking calls inside tasks, and remembering suspension. Use async for I/O-bound concurrency at scale, threads for CPU-bound parallelism, and a pool for a bounded number of independent CPU-bound tasks.
 

@@ -31,20 +31,20 @@
       <p class="lead">Bytes That Outlive the Process</p>
       <p>Everything in memory dies with the process. The moment the program exits, every <code>Vec</code>, every <code>String</code>, every carefully assembled struct is gone, and the next run starts from nothing. Persistence is the set of techniques that moves data across that boundary: into files, in a format that a later run, or a different program, can read back. This chapter is the workshop for that boundary. It builds a CSV writer and reader, a quoted-field CSV parser, a <code>key=value</code> config loader, a hand-rolled JSON-like serializer for a small struct, a fixed-layout binary record, a CRC32 checksum, a log-structured append-only key-value store, a compact in-memory index from key to file offset, and an atomic write that swaps a finished temporary file into place. Each is short. Each is a shape you will meet again under a different name.</p>
 <p>There is a discipline underneath all of them, and it is worth stating before the first example. A file is just a sequence of bytes. What makes those bytes meaningful is a contract: a layout, an encoding, an order. Writing is turning your in-memory values into bytes that obey the contract; reading is the reverse. Nearly every bug in persistence is a contract that was broken on one side and not the other: a field written big-endian and read little-endian, a length that counted characters on one path and bytes on another, a quoting rule that governed the writer but not the reader. The examples below are chosen so that each contract is small enough to hold in your head, because a contract you can hold in your head is a contract you can keep.</p>
-<p>Two honesties run through the chapter. First, the standard library here is thin on purpose. <code>std::io::fs</code> gives you <code>fileOpen</code>, <code>fileRead</code>, <code>fileWrite</code>, <code>fileSeek</code>, <code>readFileToString</code>, and <code>writeFileFromString</code>, and that is the whole of the file surface you need; the formats above it are yours to define. <code>std::fmt::format</code> is a stub, so text is built with <code>String</code> and the integer and float helpers <code>formatInt</code> and <code>formatFloat</code>, not with <code>printf</code>-style formatting. Second, and this is the one that matters for anything you store on a disk you do not control: moving bytes to a file is not the same as making them durable, and a rename is atomic only under conditions the code cannot check. Every section that touches a disk says exactly what it does and does not guarantee, and none of them oversells.</p>
+<p>Two honesties run through the chapter. First, the standard library here is thin on purpose. <code>std::fs</code> gives you <code>fileOpen</code>, <code>fileRead</code>, <code>fileWrite</code>, <code>fileSeek</code>, <code>readFileToString</code>, and <code>writeFileFromString</code>, and that is the whole of the file surface you need; the formats above it are yours to define. <code>std::format</code> is a stub, so text is built with <code>String</code> and the integer and float helpers <code>formatInt</code> and <code>formatFloat</code>, not with <code>printf</code>-style formatting. Second, and this is the one that matters for anything you store on a disk you do not control: moving bytes to a file is not the same as making them durable, and a rename is atomic only under conditions the code cannot check. Every section that touches a disk says exactly what it does and does not guarantee, and none of them oversells.</p>
 <p class="step-label">A note on the imports</p>
-<p>File work comes from <code>import(lib) std::io::fs</code>, which exports <code>File</code>, <code>IoError</code>, and the <code>open</code>/<code>read</code>/<code>write</code>/<code>seek</code> family, plus the <code>O_*</code> and <code>SEEK_*</code> constants. Text building uses <code>String</code> from the prelude, and <code>splitVec</code>, <code>trim</code>, and <code>indexOfChar</code> from <code>import(lib) std::text::strutil</code>. Byte formatting uses <code>formatInt</code> and <code>formatFloat</code> from <code>import(lib) std::fmt::fmt</code>. Maps use <code>import(lib) std::collections::hashmap { HashMap }</code>. <code>Vec</code> and <code>str</code> are prelude names. <code>println</code> comes from <code>std::io::ios</code>, which is prelude-imported.</p>
+<p>File work comes from <code>import std::fs</code>, which exports <code>File</code>, <code>IoError</code>, and the <code>open</code>/<code>read</code>/<code>write</code>/<code>seek</code> family, plus the <code>O_*</code> and <code>SEEK_*</code> constants. Text building uses <code>String</code> from the prelude, and <code>splitVec</code>, <code>trim</code>, and <code>indexOfChar</code> from <code>import std::strutil</code>. Byte formatting uses <code>formatInt</code> and <code>formatFloat</code> from <code>import std::fmt</code>. Maps use <code>import std::hashmap { HashMap }</code>. <code>Vec</code> and <code>str</code> are prelude names. <code>println</code> comes from <code>std::ios</code>, which is prelude-imported.</p>
 <section><h2 id="s42-1">Writing and Reading a CSV File</h2></section>
 <p class="step-label">The problem</p>
 <p>You have a table of records in memory and want to store them as comma-separated values, one record per line, in a file you can read back. This is the least ceremony you can ask of a persistence format, and the first one every tool reaches for.</p>
 <p>CSV is a line-oriented text format: each line is a record, each record is a list of fields separated by commas. Its simplicity is deceptive. A field that contains its own comma, a newline, or a double quote must be protected, and the usual rule is to wrap the field in double quotes and double any quote inside it. A writer that ignores this rule produces a file that a strict reader will split in the wrong place. The example below writes the rule down once, in <code>csvField</code>, and uses it for every field so that no call site can forget it.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::io::fs { fileOpen, fileClose, fileWrite, writeFileFromString,
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::fs { fileOpen, fileClose, fileWrite, writeFileFromString,
                            readFileToString, File, IoError };
-import(lib) std::io::ios { println };
-import(lib) std::text::string { String };
-import(lib) std::text::strutil { splitVec, trim };
-import(lib) std::fmt::fmt { formatInt, formatFloat };
-import(lib) std::vec { Vec };
+import std::ios { println };
+import std::string { String };
+import std::strutil { splitVec, trim };
+import std::fmt { formatInt, formatFloat };
+import std::vec { Vec };
 
 struct Row {
     str name;
@@ -128,11 +128,11 @@ void main() {
 <p class="step-label">The problem</p>
 <p>You have a CSV file, possibly written by the previous section, possibly by a spreadsheet, and you need its fields as slices you can look at without copying the whole file again. This is the reader that matches the writer, and it is where a naive <code>splitVec(..., ',')</code> falls apart: it cannot tell a separator from a comma inside quotes.</p>
 <p>A CSV parser is a tiny state machine. At any moment it is either inside a bare field or inside a quoted one; inside a quoted field, a quote either closes the field or, if another quote follows, is a literal one. This is exactly the kind of problem where a loop over bytes with a small amount of state beats any cleverness. The two subtle points are that a quoted field's content is a view into the input buffer, so the buffer must stay alive and unmodified, and that any output built by appending must reserve up front, because growing a <code>String</code> can move its bytes and invalidate views taken before the growth.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::io::fs { readFileToString, IoError };
-import(lib) std::io::ios { println };
-import(lib) std::text::string { String };
-import(lib) std::text::strutil { splitVec };
-import(lib) std::vec { Vec };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::fs { readFileToString, IoError };
+import std::ios { println };
+import std::string { String };
+import std::strutil { splitVec };
+import std::vec { Vec };
 
 // A parsed field, plus whether it was written in quotes.
 struct Field {
@@ -234,13 +234,13 @@ void main() {
 <p class="step-label">The idea</p>
 <p>Read the whole file into one buffer, split it into lines, and for each non-blank line find the first <code>=</code>; the text to its left, trimmed, is the key, and the text to its right, trimmed, is the value. Store the pairs in a hash map keyed by the text of the key. Two details carry the format. First, the split is on the <em>first</em> <code>=</code>, so a value may itself contain <code>=</code>. Second, the map holds <code>str</code> views into the buffer, not copies, so the buffer must outlive the map, the same lifetime discipline the CSV reader of 41.2 demanded. When a key appears twice, the later assignment wins, because that is what every config parser does.</p>
 <p>The implementation.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::io::fs { readFileToString, writeFileFromString, IoError };
-import(lib) std::io::ios { println, parseU64 };
-import(lib) std::text::string { String };
-import(lib) std::text::strutil { splitVec };
-import(lib) std::collections::hashmap { HashMap };
-import(lib) std::option { Option };
-import(lib) std::vec { Vec };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::fs { readFileToString, writeFileFromString, IoError };
+import std::ios { println, parseU64 };
+import std::string { String };
+import std::strutil { splitVec };
+import std::hashmap { HashMap };
+import std::option { Option };
+import std::vec { Vec };
 
 // Hash and equality for str keys. The map stores borrowed views, so the
 // whole config buffer must outlive it (see main); eq must match hash.
@@ -318,9 +318,9 @@ void main() {
 <p class="step-label">The idea</p>
 <p>Serialization is a walk over the fields: write <code>"name":</code>, write the escaped string, write <code>,"port":</code>, write the integer, and so on. Deserialization is a tiny recognizer over the object's pairs: read a quoted key, read the colon, read a value, and dispatch on which key it was. The only non-obvious piece is string escaping, and it is the same contract as CSV quoting from 41.1, the writer must protect <code>"</code> and <code>\</code>, and the reader must undo exactly what the writer did. This is deliberately a subset: objects only, one level deep, string and integer and boolean values, no arrays, no floats, no <code>null</code>, and no <code>\u</code> escapes. That subset is enough to be useful and small enough to keep in your head.</p>
 <p>The implementation.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::io::ios { println, parseI64 };
-import(lib) std::text::string { String };
-import(lib) std::fmt::fmt { formatInt };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::ios { println, parseI64 };
+import std::string { String };
+import std::fmt { formatInt };
 
 struct Server {
     String name;                             // owned, so it outlives `json`
@@ -461,11 +461,11 @@ void main() {
 <p class="step-label">The idea</p>
 <p>Define structs whose layout is fixed and knowable, and write their fields one at a time in a chosen byte order rather than dumping the struct's raw memory. Compute the offsets from <code>@sizeof</code> and freeze them in a helper, then check the layout assumption at compile time with a <code>comptime</code> assertion so that adding a field fails the build instead of silently shifting every record. Here the header is exactly sixteen bytes, a <code>u32</code>, two <code>u16</code>s, and a <code>u64</code>, and each record is exactly sixteen bytes, a <code>u64</code> id and an <code>f64</code> score. The header is followed immediately by the records, so record <code>i</code> starts at <code>16 + i * 16</code>.</p>
 <p>The implementation.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::io::fs { fileOpen, fileClose, fileSeek, File, IoError, SEEK_SET };
-import(lib) std::io::bio { FileReader, FileWriter };
-import(lib) std::io::ios { println };
-import(lib) std::text::string { String };
-import(lib) std::vec { Vec };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::fs { fileOpen, fileClose, fileSeek, File, IoError, SEEK_SET };
+import std::bio { FileReader, FileWriter };
+import std::ios { println };
+import std::string { String };
+import std::vec { Vec };
 
 const u32 MAGIC = 0x41524F43u;               // &#x27;CORA&#x27; little-endian
 const u16 VERSION = 1u;
@@ -579,10 +579,10 @@ void main() {
 <p class="step-label">The idea</p>
 <p>CRC32 treats the bytes as one enormous polynomial over GF(2) and takes the remainder modulo a fixed polynomial. Practically, it is a loop: keep a thirty-two-bit register, XOR in each byte, then shift the register right eight times, conditionally XOR-ing the reflected polynomial <code>0xEDB88320</code> whenever the bit shifted out was one. The register starts at all ones and the final value is complemented. CRC32 detects every single-bit error and every burst up to thirty-two bits, which is more than enough for storage; it is not a cryptographic hash and cannot resist a deliberate forgery.</p>
 <p>The implementation.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::io::fs { readFileToString, writeFileFromString, IoError };
-import(lib) std::io::ios { println };
-import(lib) std::text::string { String };
-import(lib) std::fmt::fmt { formatHex };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::fs { readFileToString, writeFileFromString, IoError };
+import std::ios { println };
+import std::string { String };
+import std::fmt { formatHex };
 
 // Reflected CRC-32, polynomial 0xEDB88320, one bit per input bit. The
 // register is threaded through so callers can feed data in pieces.
@@ -640,7 +640,7 @@ void main() {
 }</code></pre></div>
 <p><code>crc32Update</code> is separated from <code>crc32</code> so that a record can be checksummed in pieces without concatenating them into one buffer, the log store in 41.7 uses exactly that split to hash a key and a value without joining them. <code>crc32</code> is the one-shot form, which is all most callers want. Writing the checksum little-endian after the payload keeps the same byte-order choice as the rest of the chapter; a reader must agree, and the reconstruction in <code>main</code> is the agreement written down. The <code>back.len &lt; 4</code> guard is the parse guard for a file too short to contain a trailer at all.</p>
 <p class="step-label">Cost and notes</p>
-<p>The bitwise form does eight shift-and-branch steps per byte, so checksumming is roughly an order of magnitude more work per byte than reading it. The standard optimisation is a 256-entry table indexed by <code>(c ^ byte) &amp; 0xFF</code>, which replaces the eight-step inner loop with one load and one shift; build the table once at startup with this same function, exactly as the popcount table was built in the bits chapter. For a file written and read occasionally, the bitwise version is entirely adequate, and it keeps the polynomial visible in the code. The library also ships <code>std::crypto::crc::crc32(str)</code>, which is the table version; this section writes it by hand so you can see the machinery.</p>
+<p>The bitwise form does eight shift-and-branch steps per byte, so checksumming is roughly an order of magnitude more work per byte than reading it. The standard optimisation is a 256-entry table indexed by <code>(c ^ byte) &amp; 0xFF</code>, which replaces the eight-step inner loop with one load and one shift; build the table once at startup with this same function, exactly as the popcount table was built in the bits chapter. For a file written and read occasionally, the bitwise version is entirely adequate, and it keeps the polynomial visible in the code. The library also ships <code>std::crc::crc32(str)</code>, which is the table version; this section writes it by hand so you can see the machinery.</p>
 <p class="step-label">Edge cases and variations</p>
 <p>CRC32 is a detector of accidental corruption, not a defense against tampering: two different messages can share a checksum, a collision, and an attacker can construct one. For integrity against an adversary you want SHA-256 or HMAC from the crypto appendix, which are slower and larger for the same job. The empty buffer has a well-defined CRC32 (<code>0x00000000</code>), because the preset and final complement cancel; that is worth tracing through the function once. Storing the checksum in a different byte order than the reader expects silently makes every verification fail, so the trailer's endianness is part of the format, exactly like the records' endianness. The variation is CRC-64, which extends the same idea to a sixty-four-bit register and a longer polynomial and is used where a four-byte checksum is judged too weak; the library provides <code>crc64</code> for it.</p>
 <section><h2 id="s42-7">A Log-Structured Append-Only Key-Value Store</h2></section>
@@ -649,10 +649,10 @@ void main() {
 <p class="step-label">The idea</p>
 <p>Every write is a record appended to the end of one file. A record is <code>[u32 keyLen][u32 valLen][key bytes][val bytes][u32 crc]</code>. Reading is a sequential scan: the <em>last</em> record for a given key wins, so an update is just an append, and a delete is an append of an empty value, a tombstone. The CRC over the key and value catches a torn or corrupted record, which the scanner skips. Appending is opened with mode <code>"a"</code>, which creates the file if needed and writes at the end, so several writers cannot clobber each other's earlier records, though they can still interleave a record and the store does not pretend otherwise.</p>
 <p>The implementation.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::io::fs { fileOpen, fileClose, deleteFile, File, IoError };
-import(lib) std::io::bio { FileReader, FileWriter };
-import(lib) std::io::ios { println };
-import(lib) std::text::string { String };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::fs { fileOpen, fileClose, deleteFile, File, IoError };
+import std::bio { FileReader, FileWriter };
+import std::ios { println };
+import std::string { String };
 
 const u32 KV_MAX_FIELD = 255u;               // one stack buffer per field
 
@@ -767,13 +767,13 @@ void main() {
 <p class="step-label">The idea</p>
 <p>Scan the file once and build a hash map from each key's text to the byte offset of its latest record. Because later records override earlier ones, a plain <code>insert</code> per record leaves the map holding the newest offset for each key. A lookup then hashes the query key, gets the offset, seeks there, and reads exactly one record. The map's keys are <code>str</code> views into the in-memory copy of the file, so that copy must stay alive for the map's lifetime, the same rule as 41.3, and the reason this section reads the whole file into a <code>String</code> first and holds it in <code>main</code>.</p>
 <p>The implementation.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::io::fs { readFileToString, fileOpen, fileClose, fileSeek,
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::fs { readFileToString, fileOpen, fileClose, fileSeek,
                            File, IoError, SEEK_SET };
-import(lib) std::io::bio { FileReader };
-import(lib) std::io::ios { println };
-import(lib) std::text::string { String };
-import(lib) std::collections::hashmap { HashMap };
-import(lib) std::option { Option };
+import std::bio { FileReader };
+import std::ios { println };
+import std::string { String };
+import std::hashmap { HashMap };
+import std::option { Option };
 
 // The same djb2 hash as 41.3; eqView must match it.
 usize hashView(str s) {
@@ -867,9 +867,9 @@ void main() {
 <p class="step-label">The idea</p>
 <p>Write the new contents to a temporary file, and once it is fully written and closed, rename it over the target. On POSIX, <code>rename</code> within one filesystem is atomic: the name now refers to the new file and any reader either sees the old name's file or the new one. The temporary must live in the same directory as the target, because the atomicity is a property of a single filesystem and a rename across filesystems fails. If anything goes wrong before the rename, the temporary is unlinked so no debris is left behind, and the target is untouched.</p>
 <p>The implementation.</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import(lib) std::io::fs { writeFileFromString, renameFile, deleteFile, IoError };
-import(lib) std::io::ios { println };
-import(lib) std::text::string { String };
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">import std::fs { writeFileFromString, renameFile, deleteFile, IoError };
+import std::ios { println };
+import std::string { String };
 
 // Write `data` to `target` by writing a sibling temp file and renaming
 // it over the target. On return the target is entirely old or entirely
@@ -913,7 +913,7 @@ void main() {
 <p class="step-label">Cost and notes</p>
 <p>The write costs one file's worth of bytes plus a rename, so roughly double the data movement of an in-place overwrite, the new bytes are written in full before the old file is replaced. That is the price of the guarantee, and it is a good trade for small state files, where the doubled write is trivial. It also means the operation needs free space for two copies of the file at once, which a nearly full disk will discover the hard way.</p>
 <p class="step-label">Edge cases and variations</p>
-<p>This code does not call <code>fsync</code>, and <code>std::io::fs</code> does not expose one, so the write is atomic with respect to <em>other processes seeing the file</em>, but on a sudden power loss the new contents may not have reached stable storage and the rename may not be durable, the honest statement is that this guarantees a consistent view, not persistence across a crash. For durability you would flush the temp file and its directory to disk before and after the rename, which needs a syscall the thin filesystem module does not provide; the limits are real and worth stating rather than wishing away. The fixed <code>".tmp"</code> suffix assumes a single writer, because two writers racing on the same temp file would corrupt each other; a production version would generate a unique name and rely on the same atomic rename. A rename across a mount point fails with <code>EXDEV</code>, which is why the temp is a sibling, not a file in <code>/tmp</code> on a different filesystem. And <code>renameFile</code> overwrites the target atomically only when it is a regular file; renaming over a directory fails. The variation is to keep the previous version as a backup, rename the old target aside before swapping in the new one, trading the clean single-file guarantee for a recoverable previous generation.</p>
+<p>This code does not call <code>fsync</code>, and <code>std::fs</code> does not expose one, so the write is atomic with respect to <em>other processes seeing the file</em>, but on a sudden power loss the new contents may not have reached stable storage and the rename may not be durable, the honest statement is that this guarantees a consistent view, not persistence across a crash. For durability you would flush the temp file and its directory to disk before and after the rename, which needs a syscall the thin filesystem module does not provide; the limits are real and worth stating rather than wishing away. The fixed <code>".tmp"</code> suffix assumes a single writer, because two writers racing on the same temp file would corrupt each other; a production version would generate a unique name and rely on the same atomic rename. A rename across a mount point fails with <code>EXDEV</code>, which is why the temp is a sibling, not a file in <code>/tmp</code> on a different filesystem. And <code>renameFile</code> overwrites the target atomically only when it is a regular file; renaming over a directory fails. The variation is to keep the previous version as a backup, rename the old target aside before swapping in the new one, trading the clean single-file guarantee for a recoverable previous generation.</p>
 <section><h2 id="exercises">Exercises</h2></section>
 <section class="exercises"><ol class="exercise-list"><li><span class="ex-label">Comprehension</span>In 41.3 the hash map holds <code>str</code> views into the config buffer. Explain exactly what goes wrong if the buffer is freed before the map, and why 41.4 avoided the problem by making <code>Server::name</code> an owned <code>String</code> instead of a view.</li><li><span class="ex-label">CSV</span>Extend the reader of 41.2 to parse a whole file, not one line, by carrying the "inside quotes" state across <code>\n</code>. Which piece of the line-based parser becomes a variable that outlives the loop, and what does that do to the assumption that each returned <code>str</code> views a single line?</li><li><span class="ex-label">Config</span>Change <code>parseConfig</code> to store the parsed <code>u64</code> values in a <code>HashMap&lt;str, u64&gt;</code> at load time, and compare the cost of a lookup before and after. When would you prefer each representation, and what happens to a malformed value in the eager version?</li><li><span class="ex-label">JSON</span>Add a JSON array of integers to the serializer, using the same value reader. Then harden <code>jsonToServer</code> so that trailing text after the closing <code>}</code> makes it return false, and explain which extra check that requires.</li><li>Binary layout. Add a second record type to 41.5 and compute its offset expression from <code>@sizeof</code>. Then add a <code>comptime</code> assertion that the two record sizes sum with the header to a value you expect, and describe what build error you get when it is wrong.</li><li><span class="ex-label">CRC</span>Build the 256-entry CRC table from <code>crc32Update</code> at program start, rewrite <code>crc32</code> to use it, and confirm both versions agree on <code>"123456789"</code>. Explain why the table version does one lookup per byte while the bitwise version does eight iterations.</li><li>Log store. Add a <code>kvDelete</code> that appends a tombstone, and a <code>kvCompact</code> that rewrites only the live records into a new file and renames it over the old one using the technique from 41.9. What state must survive the compaction, and why must the rename be atomic for a concurrent reader?</li><li><span class="ex-label">Index</span>The index of 41.8 is a snapshot. Make <code>kvPut</code> update the in-memory index after a successful append, and name the two places the offset for a key can change. What is the failure mode if the process dies after the append but before the index is updated?</li><li><span class="ex-label">Atomicity</span>List every way the "atomic write" of 41.9 can still lose data on a power failure, given that the module has no <code>fsync</code>, and for each say whether the fix belongs in the filesystem module, in an application-level journal, or in a different storage design.</li></ol></section>
       <nav class="chapter-nav"><a href="../../lengthy/41-live-examples-networking/index.html">← Previous</a><a href="../../lengthy/43-live-examples-graphics/index.html">Next →</a></nav>

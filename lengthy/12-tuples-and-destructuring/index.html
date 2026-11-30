@@ -74,8 +74,11 @@ var swapped = (origin.1, origin.0);  // struct(f64, f64)</code></pre></div>
 var b = (1, 2.0);      // struct(i32, f64), not the same type as a</code></pre></div>
 <p>You cannot assign <code>b</code> to a variable of <code>a</code>'s type, and you cannot put them in the same vector, because <code>Vec&lt;struct(i32, i32)&gt;</code> and <code>Vec&lt;struct(i32, f64)&gt;</code> are as different as <code>i32</code> and <code>f64</code>. The good news is that this is exactly what you want: a function that takes a pair of integers should not silently accept a pair of (integer, float). The mistake you are most likely to make is writing <code>2</code> where you meant <code>2.0</code>, and the compiler catches it immediately rather than letting a truncation happen quietly at runtime.</p>
 <p>Where does the type go if you want to be explicit? The same place it always goes for a local: in front. You write the tuple type with <code>struct</code>:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">struct(i32, f64) reading = (70, 0.55);
-struct(str, i32) entry = (&quot;ada&quot;, 1815);</code></pre></div>
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub void main()
+{
+    struct(i32, f64) reading = (70, 0.55);
+    struct(str, i32) entry = (&quot;ada&quot;, 1815);
+}</code></pre></div>
 <p>The unit literal is <code>()</code>:</p>
 <div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">var nothing = ();      // the one value of the unit type</code></pre></div>
 <p>Tuples are values, and they behave like values. They live on the stack. They are copied when assigned, subject to the move rules you met in the chapters on memory. They are passed by value. No implicit boxing, and no heap allocation unless you deliberately put a tuple that owns heap data inside something that owns it. A <code>struct(i32, i32)</code> is eight bytes and moves like eight bytes. A <code>struct(f64, f64, f64)</code> is twenty-four bytes and moves like twenty-four bytes. Nothing is hidden.</p>
@@ -93,8 +96,11 @@ var second = pair.1;     // an f64</code></pre></div>
 <p>Each read knows its type before the program runs, which is why a tuple can hold values of different types where an array cannot.</p>
 <p>Hold on, why does it matter that the index is a literal and not a variable? Because that is precisely what lets the compiler turn each access into a fixed offset. <code>t.0</code> compiles to "the first field," not "look up field number zero." If the index could be a runtime value, the compiler would have to keep the types of the fields in some table and check the index at run time, and a tuple could hold elements of different types only if every access returned "one of these, we are not sure which." Because the index is a compile-time constant, a tuple can mix types freely and every access is a plain, typed field read. That is why a tuple access is free, and why tuples can be heterogeneous while arrays cannot.</p>
 <p>You can assign a whole tuple to a mutable variable, and you can reassign a tuple-valued location:</p>
-<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">var p = (1, 2);
-p = (5, 6);            // p is now (5, 6); the types still match</code></pre></div>
+<div class="code-block"><div class="code-head"><span class="code-lang">coral</span><button class="copy-btn" type="button">Copy</button></div><pre><code class="language-coral">pub void main()
+{
+    var p = (1, 2);
+    p = (5, 6);            // p is now (5, 6); the types still match
+}</code></pre></div>
 <p>A tuple is not a place you reach into and edit piece by piece so much as a value you replace wholesale. Can you write <code>p.0 = 5</code>? The syntax exists, <code>.0</code> is a field access, and a field of a mutable local can be assigned, but reaching in to change one piece of a tuple is usually a sign that you wanted a struct with named mutable fields, or that you should build a fresh tuple. When you find yourself nudging <code>.1</code> and leaving the rest alone, stop and ask whether the value has quietly become a concept. Which, as we are about to see, is often the moment a pattern should take over.</p>
 <section><h2 id="s12-5">Taking a Tuple Apart</h2></section>
 <p>Reading <code>t.0</code>, <code>t.1</code>, <code>t.2</code> is the only way to pull one piece out of a tuple at a time, and it is exactly what you want when you need one or two of the pieces. But there is a hard question hiding here that surprises people coming from Rust and Python: can you bind all the pieces to names in one line, the way <code>let (x, y) = pair;</code> does there?</p>

@@ -30,15 +30,15 @@ The following modules are merged into every translation unit automatically, so
 all of their public names are in scope with no import:
 
 ```
-std::io::ios          // print println eprint eprintln vaprint flush
+std::ios          // print println eprint eprintln vaprint flush
                       // _spaces _repeat _hex _bin _fixed
                       // parseI64 parseU64 parseF64
                       // readChar readLine read readVal
-std::text::string     // String
+std::string     // String
 std::option           // Option<T>
 std::result           // Result<T, E>
 std::vec              // Vec<T>
-std::collections::arr // Arr<T, N>
+std::arr // Arr<T, N>
 core::str             // `str` methods
 ```
 
@@ -218,7 +218,7 @@ pub u8 const carriageReturn = '\r';
 ```coral
 struct str { const u8* ptr; usize len; }
 ```
-Extended (imports `platform::libc` and `std::text::string`):
+Extended (imports `platform::libc` and `std::string`):
 
 ```coral
 pub extend str
@@ -340,7 +340,7 @@ i32   unsetenv(const cchar* name)
 cchar** environ;
 i32   isatty(i32 fd)
 
-// ucontext (used by std::concurrent::async)
+// ucontext (used by std::async)
 i32   getcontext(rawptr uc)
 void  makecontext(rawptr uc, void() fn, i32 argc)
 i32   swapcontext(rawptr ocp, rawptr ucp)
@@ -588,7 +588,7 @@ Iteration: the iterable containers implement the built-in `@iter` marker trait,
 which the ranged for loop of Chapter 4 drives. Such a type supplies `usize
 count()`, `T at(usize i)`, and, for bounded loops, `IterRange range(usize start,
 usize end)`, all in an `@iter` extend block. The half-open bounds type is declared
-in `std::collections::range`:
+in `std::range`:
 
 ```coral
 pub struct IterRange
@@ -602,7 +602,7 @@ pub struct IterRange
 `Bitset` implement `@iter`; the associative containers (`Map`, `HashMap`, `Set`,
 `Tree`, `Trie`, `Cache`, `UnorderedMap`) do not, and are walked with `each()`.
 
-### 7. `std::collections::arr`, `Arr<T, N>`
+### 7. `std::arr`, `Arr<T, N>`
 
 ```coral
 pub struct Arr<T, N>
@@ -625,7 +625,7 @@ pub struct Arr<T, N>
 // @iter: usize count(); T at(usize i); IterRange range(usize start, usize end)
 ```
 
-### 8. `std::collections::vec`, `Vec<T>` (aka `std::vec`)
+### 8. `std::vec`, `Vec<T>` (aka `std::vec`)
 
 ```coral
 pub struct Vec<T>
@@ -669,7 +669,7 @@ pub extend<T> Vec<T> : @drop { void drop(); }
 // @iter: usize count(); T at(usize i); IterRange range(usize start, usize end)
 ```
 
-### 9. `std::collections::bitset`, `Bitset`
+### 9. `std::bitset`, `Bitset`
 
 ```coral
 pub struct Bitset
@@ -704,7 +704,7 @@ pub extend Bitset : @drop { void drop(); }
 // @iter: u64 count(); bool at(usize i); IterRange range(usize start, usize end)
 ```
 
-### 10. `std::collections::cache`, LRU `Cache<K, V>`
+### 10. `std::cache`, LRU `Cache<K, V>`
 
 ```coral
 pub struct CacheEntry<K, V>
@@ -741,7 +741,7 @@ pub struct Cache<K, V>
 pub extend<K, V> Cache<K, V> : @drop { void drop(); }
 ```
 
-### 11. `std::collections::deque`, `Deque<T>`
+### 11. `std::deque`, `Deque<T>`
 
 ```coral
 pub struct Deque<T>
@@ -772,7 +772,7 @@ pub extend<T> Deque<T> : @drop { void drop(); }
 // @iter: usize count(); T at(usize i); IterRange range(usize start, usize end)
 ```
 
-### 12. `std::collections::hashmap`, `HashMap<K, V>`
+### 12. `std::hashmap`, `HashMap<K, V>`
 
 ```coral
 pub variant CollectionError { AllocFailed { str msg; } }
@@ -810,7 +810,7 @@ pub struct HashMap<K, V>
 pub extend<K, V> HashMap<K, V> : @drop { void drop(); }
 ```
 
-### 13. `std::collections::iter`, Generic iteration helpers
+### 13. `std::iter`, Generic iteration helpers
 Free functions over `Vec<T>`. These are convenience algorithms for vectors, not
 generic `@iter` adapters; use the ranged for when iterating another collection.
 
@@ -839,7 +839,7 @@ pub struct Pair<T, U> { T first; U second; }
 pub Vec<Pair<T, U>> zip<T, U>(const Vec<T>* a, const Vec<U>* b)
 ```
 
-### 14. `std::collections::linkedlist`, `LinkedList<T>`
+### 14. `std::linkedlist`, `LinkedList<T>`
 
 ```coral
 pub struct ListNode<T>
@@ -874,7 +874,7 @@ pub extend<T> LinkedList<T> : @drop { void drop(); }
 // @iter: usize count(); T at(usize i); IterRange range(usize start, usize end)
 ```
 
-### 15. `std::collections::map`, Ordered AVL `Map<K, V>`
+### 15. `std::map`, Ordered AVL `Map<K, V>`
 
 ```coral
 pub variant CollectionError { AllocFailed { str msg; } }
@@ -912,7 +912,7 @@ pub struct Map<K, V>
 pub extend<K, V> Map<K, V> : @drop { void drop(); }
 ```
 
-### 16. `std::collections::priorityqueue`, `PriorityQueue<T>`
+### 16. `std::priorityqueue`, `PriorityQueue<T>`
 
 ```coral
 pub struct PriorityQueue<T>
@@ -937,7 +937,7 @@ pub extend<T> PriorityQueue<T> : @drop { void drop(); }
 // @iter: usize count(); T at(usize i); IterRange range(usize start, usize end)
 ```
 
-### 17. `std::collections::queue`, FIFO `Queue<T>`
+### 17. `std::queue`, FIFO `Queue<T>`
 
 Wraps `Deque<T>`.
 
@@ -960,7 +960,7 @@ pub extend<T> Queue<T> : @drop { void drop(); }
 // @iter: usize count(); T at(usize i); IterRange range(usize start, usize end)
 ```
 
-### 18. `std::collections::ringbuf`, `RingBuf<T>`
+### 18. `std::ringbuf`, `RingBuf<T>`
 
 ```coral
 pub struct RingBuf<T>
@@ -988,7 +988,7 @@ pub extend<T> RingBuf<T> : @drop { void drop(); }
 // @iter: usize count(); T at(usize i); IterRange range(usize start, usize end)
 ```
 
-### 19. `std::collections::set`, `Set<T>`
+### 19. `std::set`, `Set<T>`
 
 ```coral
 pub struct Set<T>
@@ -1016,7 +1016,7 @@ pub struct Set<T>
 pub extend<T> Set<T> : @drop { void drop(); }
 ```
 
-### 20. `std::collections::sort`, Sorting and searching
+### 20. `std::sort`, Sorting and searching
 Free functions; `*Range`/`partition*` variants are internal helpers.
 
 ```coral
@@ -1033,7 +1033,7 @@ pub isize binarySearchBy<T>(const Vec<T>* v, T key, i32(T, T) cmp)
 pub void  reverse<T>(Vec<T>* v)
 ```
 
-### 21. `std::collections::tree`, `Tree<T>` (n-ary)
+### 21. `std::tree`, `Tree<T>` (n-ary)
 
 ```coral
 pub struct TreeNode<T>
@@ -1064,7 +1064,7 @@ pub struct Tree<T>
 pub extend<T> Tree<T> : @drop { void drop(); }
 ```
 
-### 22. `std::collections::trie`, `Trie` (byte-keyed)
+### 22. `std::trie`, `Trie` (byte-keyed)
 
 ```coral
 const u32 TRIE_FANOUT = 256;
@@ -1094,7 +1094,7 @@ pub struct Trie
 pub extend Trie : @drop { void drop(); }
 ```
 
-### 23. `std::collections::unordered_map`, `UnorderedMap<K, V>`
+### 23. `std::unordered_map`, `UnorderedMap<K, V>`
 Thin wrapper over `HashMap<K, V>`.
 
 ```coral
@@ -1125,7 +1125,7 @@ pub extend<K, V> UnorderedMap<K, V> : @drop { void drop(); }
 
 `String` is re-exported into the prelude.
 
-### 24. `std::text::ascii`, ASCII / UTF-8 helpers
+### 24. `std::ascii`, ASCII / UTF-8 helpers
 
 ```coral
 pub bool isAscii(u8 b)
@@ -1149,7 +1149,7 @@ pub usize utf8CountChars(str s)
 pub bool utf8IsValid(str s)
 ```
 
-### 25. `std::text::string`, `String`
+### 25. `std::string`, `String`
 
 ```coral
 pub struct String
@@ -1219,7 +1219,7 @@ pub struct String
 pub extend String : @drop { void drop(); }
 ```
 
-### 26. `std::text::strutil`, String-view utilities
+### 26. `std::strutil`, String-view utilities
 
 ```coral
 pub usize  split(str sv, u8 delim, str* out, usize maxParts)
@@ -1240,7 +1240,7 @@ pub str    substr(str sv, usize start, usize len)
 pub bool   equalsIgnoreCase(str a, str b)
 ```
 
-### 27. `std::text::utf8`, UTF-8 codec
+### 27. `std::utf8`, UTF-8 codec
 
 ```coral
 pub u8     encodeCodepoint(u32 cp, u8* out)
@@ -1254,7 +1254,7 @@ pub Option<char> nextChar(const u8* s, usize len, usize* consumed)
 pub String encodeChar(char c)
 ```
 
-### 28. `std::text::uri`, `Uri`
+### 28. `std::uri`, `Uri`
 
 ```coral
 pub struct Uri
@@ -1275,7 +1275,7 @@ pub struct Uri
 pub extend Uri : @drop { void drop(); }
 ```
 
-### 29. `std::text::regex`, `Regex` (POSIX ERE via libc)
+### 29. `std::regex`, `Regex` (POSIX ERE via libc)
 
 ```coral
 const i32 REG_EXTENDED = 1;
@@ -1303,7 +1303,7 @@ pub extend Regex : @drop { void drop(); }
 
 ## std::data
 
-### 30. `std::data::option`, `Option<T>` (aka `std::option`, prelude)
+### 30. `std::option`, `Option<T>` (aka `std::option`, prelude)
 
 ```coral
 pub variant Option<T>
@@ -1327,7 +1327,7 @@ pub extend<T> Option<T>
 }
 ```
 
-### 31. `std::data::result`, `Result<T, E>` (aka `std::result`, prelude)
+### 31. `std::result`, `Result<T, E>` (aka `std::result`, prelude)
 
 ```coral
 pub variant Result<T, E>
@@ -1391,7 +1391,7 @@ pub void     sleepMs(u64 ms)
 - `Timespec` / `Timeval` are plain value types with no `@drop`.
 
 ```coral
-import(lib) std::time { Timespec, nowMonotonic, subTimespec, sleepMs, timespecToF64 };
+import std::time { Timespec, nowMonotonic, subTimespec, sleepMs, timespecToF64 };
 
 Timespec t0 = nowMonotonic();
 sleepMs(10u);
@@ -1453,7 +1453,7 @@ pub Duration nanos(i64 ns)
 - `sleep()` bridges to `std::time::sleepTimespec`.
 
 ```coral
-import(lib) std::duration { Duration, seconds, millis };
+import std::duration { Duration, seconds, millis };
 
 Duration total = seconds(2).add(millis(500));
 println(total.asMillis());   // 2500
@@ -1463,7 +1463,7 @@ println(total.asMillis());   // 2500
 
 ## std::math
 
-### 34. `std::math::math`, libm bindings, constants, scalar helpers
+### 34. `std::math`, libm bindings, constants, scalar helpers
 
 ```coral
 pub extern f64 sin(f64 x)  cos(f64 x)  tan(f64 x)  sqrt(f64 x)  pow(f64 x, f64 y)
@@ -1509,7 +1509,7 @@ pub f64 div(f64 x, f64 y)
 pub i64 truncF(f64 f)
 ```
 
-### 35. `std::math::complex`, `Complex`
+### 35. `std::complex`, `Complex`
 
 ```coral
 pub struct Complex
@@ -1540,7 +1540,7 @@ pub struct Complex
 }
 ```
 
-### 36. `std::math::matrix`, `Mat2`, `Mat3`, `Mat4`
+### 36. `std::matrix`, `Mat2`, `Mat3`, `Mat4`
 
 ```coral
 pub struct Mat2
@@ -1590,7 +1590,7 @@ pub struct Mat4
 }
 ```
 
-### 37. `std::math::vector`, `Vec2`, `Vec3`, `Vec4`
+### 37. `std::vector`, `Vec2`, `Vec3`, `Vec4`
 
 ```coral
 pub struct Vec2
@@ -1618,7 +1618,7 @@ pub struct Vec4
 }
 ```
 
-### 38. `std::math::random`, RNGs
+### 38. `std::random`, RNGs
 
 ```coral
 pub u64 nextU64()
@@ -1650,7 +1650,7 @@ pub struct Pcg32
 
 ## std::fmt
 
-### 39. `std::fmt::fmt`, String formatting
+### 39. `std::fmt`, String formatting
 
 ```coral
 pub String format(str f, ...)                 // NOTE: stub, see below
@@ -1676,7 +1676,7 @@ pub String joinVec(const Vec<String>* parts, str sep)
 
 ## std::io
 
-### 40. `std::io::ios`, Console I/O and parsing (prelude)
+### 40. `std::ios`, Console I/O and parsing (prelude)
 
 ```coral
 // formatting / output
@@ -1707,7 +1707,7 @@ pub void read<comptime T>(T* out)
 pub T    readVal<T>()
 ```
 
-### 41. `std::io::fs`, Filesystem
+### 41. `std::fs`, Filesystem
 
 ```coral
 pub variant IoError
@@ -1770,7 +1770,7 @@ pub struct Dirent
 pub bool readDirEntry(Dir dir, Dirent* out)
 ```
 
-### 42. `std::io::bio`, Binary readers/writers
+### 42. `std::bio`, Binary readers/writers
 
 ```coral
 const i32 SEEK_SET = 0;
@@ -1816,7 +1816,7 @@ pub u32 bswapU32(u32 v)
 pub u64 bswapU64(u64 v)
 ```
 
-### 43. `std::io::fios`, `FILE*`-based I/O
+### 43. `std::fios`, `FILE*`-based I/O
 
 ```coral
 pub distinct FileHandle = rawptr;
@@ -1832,7 +1832,7 @@ pub Result<usize, IoError> fileWriteString(FileHandle fh, const String* s)
 pub Result<bool, IoError>  fileReadAll(str path, String* out)
 ```
 
-### 44. `std::io::log`, `Logger`
+### 44. `std::log`, `Logger`
 
 ```coral
 pub variant LogLevel { Debug, Info, Warn, Error, Fatal }
@@ -1855,7 +1855,7 @@ pub struct Logger
 }
 ```
 
-### 45. `std::io::net`, TCP/UDP sockets
+### 45. `std::net`, TCP/UDP sockets
 
 ```coral
 const i32 AF_INET = 2;  SOCK_STREAM = 1;  SOCK_DGRAM = 2;
@@ -1883,7 +1883,7 @@ pub Result<isize, IoError>     udpRecvFrom(UdpSocket* s, u8* buf, usize len)
 pub void udpClose(UdpSocket* s)
 ```
 
-### 46. `std::io::path`, Path manipulation
+### 46. `std::path`, Path manipulation
 
 ```coral
 const u8 SEP = '/';
@@ -1902,7 +1902,7 @@ pub String absolute(str base, str rel)
 pub String changeExtension(str p, str newExt)
 ```
 
-### 47. `std::io::process`, Subprocesses
+### 47. `std::process`, Subprocesses
 
 ```coral
 pub struct Process
@@ -1931,7 +1931,7 @@ pub Result<i32, IoError>           run(str cmd, Vec<str>* args)
 pub void                           exit(i32 code)
 ```
 
-### 48. `std::io::temp`, Temporary files/dirs
+### 48. `std::temp`, Temporary files/dirs
 
 ```coral
 pub struct TempFile
@@ -1961,7 +1961,7 @@ pub extend TempFile : @drop { void drop(); }
 pub extend TempDir  : @drop { void drop(); }
 ```
 
-### 49. `std::io::term`, ANSI terminal control
+### 49. `std::term`, ANSI terminal control
 
 ```coral
 pub void reset()
@@ -1991,7 +1991,7 @@ pub void showCursor()
 //           u64 _clampN(u64 n)
 ```
 
-### 50. `std::io::cmd`, `ArgParser`
+### 50. `std::cmd`, `ArgParser`
 
 ```coral
 pub struct ArgParser
@@ -2013,7 +2013,7 @@ pub struct ArgParser
 pub Option<str> commandLine()
 ```
 
-### 51. `std::io::env`, Environment variables
+### 51. `std::env`, Environment variables
 
 ```coral
 pub Option<String> get(str name)
@@ -2027,7 +2027,7 @@ pub usize all(Vec<String>* out)
 
 ## std::memory
 
-### 52. `std::memory::mman`, Allocators and allocation (aka `std::mman`)
+### 52. `std::mman`, Allocators and allocation (aka `std::mman`)
 
 ```coral
 pub variant AllocError { AllocFailed { str msg; } }
@@ -2122,7 +2122,7 @@ pub void zero<T>(T* ptr, usize count)
 pub bool equal<T>(const T* a, const T* b, usize count)
 ```
 
-### 53. `std::memory::intrinsics::memory`, Raw memory primitives
+### 53. `std::intrinsics::memory`, Raw memory primitives
 
 ```coral
 pub void memmove(rawptr dst, const rawptr src, usize n)
@@ -2133,7 +2133,7 @@ pub void memset(rawptr dst, u8 val, usize n)
 pub i32  memcmp(const rawptr a, const rawptr b, usize n)
 ```
 
-### 54. `std::memory::allocators::allocator`, `Allocator` (vtable)
+### 54. `std::allocators::allocator`, `Allocator` (vtable)
 
 ```coral
 pub struct Allocator
@@ -2145,7 +2145,7 @@ pub struct Allocator
 }
 ```
 
-### 55. `std::memory::allocators::tlsf`, `Tlsf` (Two-Level Segregated Fit)
+### 55. `std::allocators::tlsf`, `Tlsf` (Two-Level Segregated Fit)
 
 ```coral
 pub struct Tlsf
@@ -2170,7 +2170,7 @@ pub struct Tlsf
 Constants: `FLI_COUNT = 32`, `SLI_COUNT = 32`, `MIN_BLOCK_SIZE = 32u`,
 `BLOCK_ALIGN = 8u`, `BLOCK_USED = 1u`, `BLOCK_PREV_USED = 2u`.
 
-### 56. `std::memory::allocators::mimalloc`, `MiAlloc`
+### 56. `std::allocators::mimalloc`, `MiAlloc`
 
 ```coral
 pub struct MiAlloc
@@ -2195,7 +2195,7 @@ Constants include `MI_ARENA_SIZE = 64 MiB`, `MI_SEGMENT_SIZE = 4 MiB`,
 `MI_MAX_BLOCK_SIZE = 512 KiB`, `MI_HUGE_THRESHOLD = 128 KiB`,
 `MI_SIZE_CLASS_COUNT = 44`, `MI_SEGMENT_MAP_SIZE = 64`.
 
-### 57. `std::memory::pool`, `Pool<T>` (fixed-size object pool)
+### 57. `std::pool`, `Pool<T>` (fixed-size object pool)
 
 ```coral
 pub struct Pool<T>
@@ -2218,7 +2218,7 @@ pub struct Pool<T>
 }
 ```
 
-### 58. `std::memory::shared_ptr`, `SharedPtr<T>` (refcounted)
+### 58. `std::shared_ptr`, `SharedPtr<T>` (refcounted)
 
 ```coral
 pub struct SharedPtr<T>
@@ -2237,7 +2237,7 @@ pub struct SharedPtr<T>
 void drop()
 ```
 
-### 59. `std::memory::smart_ptr`, `SmartPtr<T>` (unique)
+### 59. `std::smart_ptr`, `SmartPtr<T>` (unique)
 
 ```coral
 pub struct SmartPtr<T>
@@ -2260,7 +2260,7 @@ void drop()
 
 ## std::concurrent
 
-### 60. `std::concurrent::mutex`, `Mutex`
+### 60. `std::mutex`, `Mutex`
 
 ```coral
 pub struct Mutex
@@ -2275,7 +2275,7 @@ pub struct Mutex
 }
 ```
 
-### 61. `std::concurrent::rwlock`, `RwLock`
+### 61. `std::rwlock`, `RwLock`
 
 ```coral
 pub struct RwLock
@@ -2291,7 +2291,7 @@ pub struct RwLock
 }
 ```
 
-### 62. `std::concurrent::semaphore`, `Semaphore`
+### 62. `std::semaphore`, `Semaphore`
 
 ```coral
 pub struct Semaphore
@@ -2306,7 +2306,7 @@ pub struct Semaphore
 }
 ```
 
-### 63. `std::concurrent::signal`, POSIX signals
+### 63. `std::signal`, POSIX signals
 
 ```coral
 pub const i32 SIGABRT = 6;  SIGALRM = 14; SIGBUS = 7;  SIGCHLD = 17;
@@ -2325,7 +2325,7 @@ pub i32    sendSig(i32 pid, i32 sig)
 pub i32    raiseSig(i32 sig)
 ```
 
-### 64. `std::concurrent::thread`, Threads, conditions, atomics
+### 64. `std::thread`, Threads, conditions, atomics
 
 ```coral
 pub distinct Thread = rawptr;
@@ -2368,7 +2368,7 @@ pub struct AtomicU32
 }
 ```
 
-### 65. `std::concurrent::threadpool`, `ThreadPool`
+### 65. `std::threadpool`, `ThreadPool`
 
 ```coral
 pub struct ThreadPool
@@ -2391,7 +2391,7 @@ pub extend ThreadPool : @drop { void drop(); }
 // helper: void _workerEntry(rawptr arg)
 ```
 
-### 66. `std::concurrent::async`, Stackful-fiber async runtime
+### 66. `std::async`, Stackful-fiber async runtime
 
 Built on glibc `ucontext`. `spawn` creates a fiber, `await` parks the current
 fiber until a future resolves, and `run`/`runOnce` drive the scheduler.
@@ -2447,7 +2447,7 @@ are non-`pub` and not part of the public surface.
 
 ## std::crypto
 
-### 67. `std::crypto::aes`, AES-256 / AES-128
+### 67. `std::aes`, AES-256 / AES-128
 
 ```coral
 pub struct Aes256
@@ -2475,7 +2475,7 @@ pub struct Aes128
 Round constants/tables (`SBOX`, `RSBOX`, `RCON`) and the block-step helpers are
 module-private.
 
-### 68. `std::crypto::base64`, Base64 (`+/` alphabet)
+### 68. `std::base64`, Base64 (`+/` alphabet)
 
 ```coral
 pub usize  encodeB64(const u8* src, usize srcLen, u8* dst, usize dstCap)
@@ -2483,7 +2483,7 @@ pub String encodeToString(const u8* src, usize srcLen)
 pub usize  decode(str src, u8* dst, usize dstCap)
 ```
 
-### 69. `std::crypto::bloom`, Bloom filter
+### 69. `std::bloom`, Bloom filter
 
 ```coral
 pub struct Bloom
@@ -2502,14 +2502,14 @@ pub struct Bloom
 }
 ```
 
-### 70. `std::crypto::crc`, CRC-32 / CRC-64
+### 70. `std::crc`, CRC-32 / CRC-64
 
 ```coral
 pub u32 crc32(str data)
 pub u64 crc64(str data)
 ```
 
-### 71. `std::crypto::hash`, Generic hash functions
+### 71. `std::hash`, Generic hash functions
 
 ```coral
 pub u64 fnv1a(const u8* data, usize len)
@@ -2520,7 +2520,7 @@ pub u64 wyhashStr(str s)
 pub u64 hashCombine(u64 seed, u64 value)
 ```
 
-### 72. `std::crypto::hex`, Hex encoding
+### 72. `std::hex`, Hex encoding
 
 ```coral
 pub usize  encodeHx(str src, String dst)
@@ -2529,7 +2529,7 @@ pub usize  decode(str src, String dst)
 pub bool   isValid(str src)
 ```
 
-### 73. `std::crypto::hmac`, HMAC-SHA256
+### 73. `std::hmac`, HMAC-SHA256
 
 ```coral
 const u64 BLOCK_SIZE = 64;
@@ -2548,7 +2548,7 @@ pub struct HmacSha256
 pub void hmacSha256(const u8* key, usize keyLen, const u8* msg, usize msgLen, u8* outDigest)
 ```
 
-### 74. `std::crypto::sha256`, SHA-256
+### 74. `std::sha256`, SHA-256
 
 ```coral
 pub struct Sha256
@@ -2570,7 +2570,7 @@ pub void hash(const u8* data, usize len, u8* digest)
 
 ## std::parser
 
-### 75. `std::parser::csv`, `CsvReader`
+### 75. `std::csv`, `CsvReader`
 
 ```coral
 pub variant ParseError
@@ -2596,7 +2596,7 @@ pub struct CsvReader
 }
 ```
 
-### 76. `std::parser::ini`, `IniFile` / `IniSection`
+### 76. `std::ini`, `IniFile` / `IniSection`
 
 ```coral
 pub struct IniSection
@@ -2625,7 +2625,7 @@ pub extend IniSection : @drop { void drop(); }
 pub extend IniFile    : @drop { void drop(); }
 ```
 
-### 77. `std::parser::json`, `JsonValue`
+### 77. `std::json`, `JsonValue`
 
 ```coral
 pub variant ParseError
@@ -2662,7 +2662,7 @@ pub String serialize(JsonValue* v)
 pub extend JsonValue : @drop { void drop(); }
 ```
 
-### 78. `std::parser::toml`, `TomlDoc`
+### 78. `std::toml`, `TomlDoc`
 
 ```coral
 pub variant ParseError
@@ -2707,7 +2707,7 @@ pub extend TomlValue : @drop { void drop(); }
 pub extend TomlDoc   : @drop { void drop(); }
 ```
 
-### 79. `std::parser::uuid`, `Uuid`
+### 79. `std::uuid`, `Uuid`
 
 ```coral
 pub variant ParseError
@@ -2731,7 +2731,7 @@ pub String uuidV4()
 pub Result<Uuid, ParseError> parseUuid(str s)
 ```
 
-### 80. `std::parser::xml`, `XmlNode`
+### 80. `std::xml`, `XmlNode`
 
 ```coral
 pub variant ParseError
@@ -2769,7 +2769,7 @@ pub String serializeXml(XmlNode* node)
 pub extend XmlNode : @drop { void drop(); }
 ```
 
-### 81. `std::parser::crlb`, Coral build-manifest parser
+### 81. `std::crlb`, Coral build-manifest parser
 > Exists at `parser/crlb.crl` but is **not** re-exported by `parser/lib.crl`;
 > import it directly.
 
@@ -2847,7 +2847,7 @@ pub Erased wrap(rawptr value)
 pub T cast<T>(Erased val)     // reinterprets the wrapped pointer as T
 ```
 
-### 84. `std::testing::test`, Test harness helpers
+### 84. `std::test`, Test harness helpers
 
 ```coral
 pub struct TestResult { str name; bool passed; str message; }
